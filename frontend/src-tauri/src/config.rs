@@ -4,8 +4,8 @@
 /// Used across database initialization, import, and retranscription.
 
 /// Default Whisper model for transcription when no preference is configured.
-/// This is the recommended balance of accuracy and speed.
-pub const DEFAULT_WHISPER_MODEL: &str = "large-v3-turbo";
+/// Quantized large-v3-turbo: high accuracy with ~547 MB download (vs. 1.5 GB for f16).
+pub const DEFAULT_WHISPER_MODEL: &str = "large-v3-turbo-q5_0";
 
 /// Default Parakeet model for transcription when no preference is configured.
 /// This is the quantized version optimized for speed.
