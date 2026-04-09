@@ -102,7 +102,7 @@ pub async fn start_retranscription<R: Runtime>(
     let result = run_retranscription(app.clone(), meeting_id.clone(), meeting_folder_path, language, model).await;
 
     // Unload the engine after the batch job (success, failure, or cancellation)
-    super::common::unload_engine_after_batch(false).await;
+    super::common::unload_engine_after_batch().await;
 
     // Guard will automatically clear flag on drop
     // No need for manual: RETRANSCRIPTION_IN_PROGRESS.store(false, Ordering::SeqCst);
