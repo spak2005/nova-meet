@@ -48,8 +48,7 @@ export interface UseImportAudioReturn {
     sourcePath: string,
     title: string,
     language?: string | null,
-    model?: string | null,
-    provider?: string | null
+    model?: string | null
   ) => Promise<void>;
   cancelImport: () => Promise<void>;
   reset: () => void;
@@ -197,8 +196,7 @@ export function useImportAudio({
       sourcePath: string,
       title: string,
       language?: string | null,
-      model?: string | null,
-      provider?: string | null
+      model?: string | null
     ) => {
       isCancelledRef.current = false;
       setStatus('processing');
@@ -211,7 +209,6 @@ export function useImportAudio({
             file_size_bytes: fileInfo.size_bytes.toString(),
             duration_seconds: fileInfo.duration_seconds.toString(),
             language: language || 'auto',
-            model_provider: provider || '',
             model_name: model || ''
           });
         }
@@ -221,7 +218,6 @@ export function useImportAudio({
           title,
           language: language || null,
           model: model || null,
-          provider: provider || null,
         });
       } catch (err: any) {
         setStatus('error');
