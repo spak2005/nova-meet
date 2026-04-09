@@ -2,7 +2,6 @@
 //
 // Parallel transcription worker pool and chunk processing logic.
 
-use super::provider::TranscriptionError;
 use crate::audio::AudioChunk;
 use crate::whisper_engine::WhisperEngine;
 use log::{error, info, warn};
@@ -10,6 +9,26 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Runtime};
+
+/// Granular error types for transcription operations
+#[derive(Debug, Clone)]
+enum TranscriptionError {
+    AudioTooShort { samples: usize, minimum: usize },
+    EngineFailed(String),
+}
+
+impl std::fmt::Display for TranscriptionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::AudioTooShort { samples, minimum } => write!(
+                f,
+                "Audio too short: {} samples (minimum {})",
+                samples, minimum
+            ),
+            Self::EngineFailed(msg) => write!(f, "Transcription engine failed: {}", msg),
+        }
+    }
+}
 
 // Sequence counter for transcript updates
 static SEQUENCE_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -234,12 +253,7 @@ pub fn start_transcription_task<R: Runtime>(
                                             chunks_completed_clone.fetch_add(1, Ordering::SeqCst);
                                             continue;
                                         }
-                                        TranscriptionError::ModelNotLoaded => {
-                                            warn!("Worker {}: Model unloaded during transcription", worker_id);
-                                            chunks_completed_clone.fetch_add(1, Ordering::SeqCst);
-                                            continue;
-                                        }
-                                        _ => {
+                                        TranscriptionError::EngineFailed(_) => {
                                             warn!("Worker {}: Transcription failed: {}", worker_id, e);
                                             let _ = app_clone.emit("transcription-warning", e.to_string());
                                         }
