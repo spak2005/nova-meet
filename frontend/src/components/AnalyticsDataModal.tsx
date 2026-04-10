@@ -50,9 +50,8 @@ export default function AnalyticsDataModal({ isOpen, onClose, onConfirmDisable }
             <div className="border border-gray-200 rounded-lg p-4">
               <h4 className="font-semibold text-gray-900 mb-2">1. Model Preferences</h4>
               <ul className="text-sm text-gray-700 space-y-1 ml-4">
-                <li>• Transcription model (e.g., "Whisper large-v3", "Parakeet")</li>
-                <li>• Summary model (e.g., "Llama 3.2", "Claude Sonnet")</li>
-                <li>• Model provider (e.g., "Local", "Ollama", "OpenRouter")</li>
+                <li>• Transcription model (e.g., "Whisper large-v3")</li>
+                <li>• Model provider (e.g., "Local Whisper", "Groq", "OpenAI")</li>
               </ul>
               <p className="text-xs text-gray-500 mt-2 italic">Helps us understand which models users prefer</p>
             </div>
@@ -123,10 +122,8 @@ export default function AnalyticsDataModal({ isOpen, onClose, onConfirmDisable }
               {`{
   "event": "meeting_ended",
   "app_version": "0.3.0",
-  "transcription_provider": "parakeet",
-  "transcription_model": "parakeet-tdt-0.6b-v3-int8",
-  "summary_provider": "ollama",
-  "summary_model": "llama3.2:latest",
+  "transcription_provider": "localWhisper",
+  "transcription_model": "large-v3-turbo-q5_0",
   "total_duration_seconds": "125.5",
   "microphone_device_type": "Wired",
   "system_audio_device_type": "Bluetooth",
