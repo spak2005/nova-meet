@@ -232,7 +232,7 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
 
     // Start recording with resolved devices
     let transcription_receiver = manager
-        .start_recording(microphone_device, system_device, true)
+        .start_recording(microphone_device, system_device)
         .await
         .map_err(|e| format!("Failed to start recording: {}", e))?;
 
@@ -370,9 +370,6 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     // Create new recording manager
     let mut manager = RecordingManager::new();
 
-    // Audio saving is always enabled
-    let auto_save = true;
-
     // Always ensure a meeting name is set so incremental saver initializes
     let effective_meeting_name = meeting_name.clone().unwrap_or_else(|| {
         let now = chrono::Local::now();
@@ -389,9 +386,9 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
         let _ = app_for_error.emit("recording-error", error.user_message());
     });
 
-    // Start recording with specified devices and auto_save setting
+    // Start recording with specified devices
     let transcription_receiver = manager
-        .start_recording(mic_device, system_device, auto_save)
+        .start_recording(mic_device, system_device)
         .await
         .map_err(|e| format!("Failed to start recording: {}", e))?;
 
