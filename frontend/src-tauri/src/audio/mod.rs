@@ -38,11 +38,6 @@ pub mod playback_monitor; // NEW: Playback device detection for BT warnings
 // Transcription module (provider abstraction, engine management, worker pool)
 pub mod transcription;
 
-// Shared utilities for import and retranscription
-pub(crate) mod common;
-
-// Shared constants
-pub mod constants;
 
 
 
@@ -109,6 +104,4 @@ pub use ffmpeg_mixer::{FFmpegAudioMixer, BufferStats, RNNOISE_APPLY_ENABLED};
 pub use vad::{extract_speech_16k};
 
 
-// Export audio constants
-pub use constants::AUDIO_EXTENSIONS;
 
