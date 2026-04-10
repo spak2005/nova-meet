@@ -1,8 +1,7 @@
 "use client";
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
-import Analytics from '@/lib/analytics';
 import { TranscriptPanel } from '@/components/MeetingDetails/TranscriptPanel';
 import { useMeetingData } from '@/hooks/meeting-details/useMeetingData';
 import { useCopyOperations } from '@/hooks/meeting-details/useCopyOperations';
@@ -47,10 +46,6 @@ export default function PageContent({
   const meetingOperations = useMeetingOperations({
     meeting,
   });
-
-  useEffect(() => {
-    Analytics.trackPageView('meeting_details');
-  }, []);
 
   return (
     <motion.div
