@@ -88,50 +88,6 @@ class DatabaseManager:
                 pass
 
             cursor.execute("""
-                CREATE TABLE IF NOT EXISTS summary_processes (
-                    meeting_id TEXT PRIMARY KEY,
-                    status TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL,
-                    error TEXT,
-                    result TEXT,
-                    start_time TEXT,
-                    end_time TEXT,
-                    chunk_count INTEGER DEFAULT 0,
-                    processing_time REAL DEFAULT 0.0,
-                    metadata TEXT,
-                    FOREIGN KEY (meeting_id) REFERENCES meetings(id)
-                )
-            """)
-
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS transcript_chunks (
-                    meeting_id TEXT PRIMARY KEY,
-                    meeting_name TEXT,
-                    transcript_text TEXT NOT NULL,
-                    model TEXT NOT NULL,
-                    model_name TEXT NOT NULL,
-                    chunk_size INTEGER,
-                    overlap INTEGER,
-                    created_at TEXT NOT NULL,
-                    FOREIGN KEY (meeting_id) REFERENCES meetings(id)
-                )
-            """)
-
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS settings (
-                    id TEXT PRIMARY KEY,
-                    provider TEXT NOT NULL,
-                    model TEXT NOT NULL,
-                    whisperModel TEXT NOT NULL,
-                    groqApiKey TEXT,
-                    openaiApiKey TEXT,
-                    anthropicApiKey TEXT,
-                    ollamaApiKey TEXT
-                )
-            """)
-
-            cursor.execute("""
                 CREATE TABLE IF NOT EXISTS transcript_settings (
                     id TEXT PRIMARY KEY,
                     provider TEXT NOT NULL,
