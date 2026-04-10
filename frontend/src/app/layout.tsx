@@ -13,16 +13,12 @@ import { invoke } from '@tauri-apps/api/core'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { RecordingStateProvider } from '@/contexts/RecordingStateContext'
 import { TranscriptProvider } from '@/contexts/TranscriptContext'
-import { ConfigProvider, useConfig } from '@/contexts/ConfigContext'
+import { ConfigProvider } from '@/contexts/ConfigContext'
 import { OnboardingProvider } from '@/contexts/OnboardingContext'
 import { OnboardingFlow } from '@/components/onboarding'
-import { loadBetaFeatures } from '@/types/betaFeatures'
 import { DownloadProgressToastProvider } from '@/components/shared/DownloadProgressToast'
 import { UpdateCheckProvider } from '@/components/UpdateCheckProvider'
 import { RecordingPostProcessingProvider } from '@/contexts/RecordingPostProcessingProvider'
-import { ImportAudioDialog, ImportDropOverlay } from '@/components/ImportAudio'
-import { ImportDialogProvider } from '@/contexts/ImportDialogContext'
-import { isAudioExtension, getAudioFormatsDisplayList } from '@/constants/audioFormats'
 
 
 const sourceSans3 = Source_Sans_3({
@@ -30,34 +26,6 @@ const sourceSans3 = Source_Sans_3({
   weight: ['400', '500', '600', '700'],
   variable: '--font-source-sans-3',
 })
-
-// Module-level component — stable reference across RootLayout re-renders.
-// Defined here (not inside RootLayout) so React never sees a new function type
-// on re-render, which would cause unmount/remount and break initialization logic.
-function ConditionalImportDialog({
-  showImportDialog,
-  handleImportDialogClose,
-  importFilePath,
-}: {
-  showImportDialog: boolean;
-  handleImportDialogClose: (open: boolean) => void;
-  importFilePath: string | null;
-}) {
-  const { betaFeatures } = useConfig();
-
-  // Only mount ImportAudioDialog (and its hooks/listeners) when feature is enabled
-  if (!betaFeatures.importAndRetranscribe) {
-    return null;
-  }
-
-  return (
-    <ImportAudioDialog
-      open={showImportDialog}
-      onOpenChange={handleImportDialogClose}
-      preselectedFile={importFilePath}
-    />
-  );
-}
 
 // export { metadata } from './metadata'
 
@@ -68,11 +36,6 @@ export default function RootLayout({
 }) {
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [onboardingCompleted, setOnboardingCompleted] = useState(false)
-
-  // Import audio state
-  const [showDropOverlay, setShowDropOverlay] = useState(false)
-  const [showImportDialog, setShowImportDialog] = useState(false)
-  const [importFilePath, setImportFilePath] = useState<string | null>(null)
 
   useEffect(() => {
     // Check onboarding status first
@@ -206,20 +169,6 @@ export default function RootLayout({
     };
   }, [showOnboarding, handleFileDrop]);
 
-  // Handle import dialog close
-  const handleImportDialogClose = useCallback((open: boolean) => {
-    setShowImportDialog(open);
-    if (!open) {
-      setImportFilePath(null);
-    }
-  }, []);
-
-  // Handler for ImportDialogProvider - opens import dialog from any child component
-  const handleOpenImportDialog = useCallback((filePath?: string | null) => {
-    setImportFilePath(filePath ?? null);
-    setShowImportDialog(true);
-  }, []);
-
   const handleOnboardingComplete = () => {
     console.log('[Layout] Onboarding completed, reloading app')
     setShowOnboarding(false)
@@ -239,7 +188,6 @@ export default function RootLayout({
                       <SidebarProvider>
                         <TooltipProvider>
                           <RecordingPostProcessingProvider>
-                            <ImportDialogProvider onOpen={handleOpenImportDialog}>
                               {/* Download progress toast provider - listens for background downloads */}
                               <DownloadProgressToastProvider />
 
@@ -252,14 +200,6 @@ export default function RootLayout({
                                   <MainContent>{children}</MainContent>
                                 </div>
                               )}
-                              {/* Import audio overlay and dialog */}
-                              <ImportDropOverlay visible={showDropOverlay} />
-                              <ConditionalImportDialog
-                                showImportDialog={showImportDialog}
-                                handleImportDialogClose={handleImportDialogClose}
-                                importFilePath={importFilePath}
-                              />
-                            </ImportDialogProvider>
                           </RecordingPostProcessingProvider>
                         </TooltipProvider>
                       </SidebarProvider>
