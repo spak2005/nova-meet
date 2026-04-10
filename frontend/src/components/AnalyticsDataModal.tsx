@@ -51,8 +51,7 @@ export default function AnalyticsDataModal({ isOpen, onClose, onConfirmDisable }
               <h4 className="font-semibold text-gray-900 mb-2">1. Model Preferences</h4>
               <ul className="text-sm text-gray-700 space-y-1 ml-4">
                 <li>• Transcription model (e.g., "Whisper large-v3")</li>
-                <li>• Summary model (e.g., "Llama 3.2", "Claude Sonnet")</li>
-                <li>• Model provider (e.g., "Local", "Ollama", "OpenRouter")</li>
+                <li>• Model provider (e.g., "Local Whisper", "Groq", "OpenAI")</li>
               </ul>
               <p className="text-xs text-gray-500 mt-2 italic">Helps us understand which models users prefer</p>
             </div>
@@ -125,8 +124,6 @@ export default function AnalyticsDataModal({ isOpen, onClose, onConfirmDisable }
   "app_version": "0.3.0",
   "transcription_provider": "localWhisper",
   "transcription_model": "large-v3-turbo-q5_0",
-  "summary_provider": "ollama",
-  "summary_model": "llama3.2:latest",
   "total_duration_seconds": "125.5",
   "microphone_device_type": "Wired",
   "system_audio_device_type": "Bluetooth",
