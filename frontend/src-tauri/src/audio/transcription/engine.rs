@@ -150,7 +150,7 @@ pub async fn get_or_init_whisper<R: Runtime>(
                     info!("Using model from API config: {}", config.model);
                     config.model
                 } else {
-                    // Non-Whisper provider (e.g., parakeet) - this function shouldn't be called
+                    // Non-Whisper provider - this function shouldn't be called
                     return Err(format!(
                         "Cannot initialize Whisper engine: Config uses '{}' provider. This is a bug in the transcription task initialization.",
                         config.provider
