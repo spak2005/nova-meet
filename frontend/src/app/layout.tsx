@@ -17,7 +17,7 @@ import { ConfigProvider } from '@/contexts/ConfigContext'
 import { OnboardingProvider } from '@/contexts/OnboardingContext'
 import { OnboardingFlow } from '@/components/onboarding'
 import { DownloadProgressToastProvider } from '@/components/shared/DownloadProgressToast'
-import { UpdateCheckProvider } from '@/components/UpdateCheckProvider'
+
 import { RecordingPostProcessingProvider } from '@/contexts/RecordingPostProcessingProvider'
 
 
@@ -103,8 +103,7 @@ export default function RootLayout({
             <TranscriptProvider>
               <ConfigProvider>
                 <OnboardingProvider>
-                    <UpdateCheckProvider>
-                      <SidebarProvider>
+                    <SidebarProvider>
                         <TooltipProvider>
                           <RecordingPostProcessingProvider>
                               {/* Download progress toast provider - listens for background downloads */}
@@ -122,7 +121,6 @@ export default function RootLayout({
                           </RecordingPostProcessingProvider>
                         </TooltipProvider>
                       </SidebarProvider>
-                    </UpdateCheckProvider>
                   </OnboardingProvider>
 
               </ConfigProvider>
