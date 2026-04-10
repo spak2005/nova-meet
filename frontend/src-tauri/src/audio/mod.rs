@@ -45,8 +45,6 @@ pub(crate) mod common;
 // Shared constants
 pub mod constants;
 
-// Retranscription module (re-process stored audio with different settings)
-pub mod retranscription;
 
 
 pub use devices::{
