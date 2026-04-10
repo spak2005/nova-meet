@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { Transcript, Summary } from '@/types';
 import { toast } from 'sonner';
 import { invoke as invokeTauri } from '@tauri-apps/api/core';
+import { copyToClipboard } from '@/lib/utils';
 
 interface UseCopyOperationsProps {
   meeting: any;
@@ -71,7 +72,7 @@ export function useCopyOperations({
       .map(t => `${formatTime(t.audio_start_time, t.timestamp)} ${t.text}  `)
       .join('\n');
 
-    await navigator.clipboard.writeText(header + date + fullTranscript);
+    await copyToClipboard(header + date + fullTranscript);
     toast.success("Transcript copied to clipboard");
   }, [meeting, meetingTitle, fetchAllTranscripts]);
 
