@@ -8,6 +8,7 @@ use crate::state::AppState;
 use crate::database::repositories::setting::SettingsRepository;
 
 
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct OnboardingStatus {
     pub version: String,
@@ -20,7 +21,6 @@ pub struct OnboardingStatus {
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct ModelStatus {
     pub whisper: String,   // "downloaded" | "not_downloaded" | "downloading"
-    pub summary: String,   // Generic field for summary model (gemma3:1b or gemma3:4b)
 }
 
 impl Default for OnboardingStatus {
@@ -31,7 +31,6 @@ impl Default for OnboardingStatus {
             current_step: 1,
             model_status: ModelStatus {
                 whisper: "not_downloaded".to_string(),
-                summary: "not_downloaded".to_string(),
             },
             last_updated: chrono::Utc::now().to_rfc3339(),
         }
@@ -168,27 +167,11 @@ pub async fn reset_onboarding_status_cmd<R: Runtime>(
 pub async fn complete_onboarding<R: Runtime>(
     app: AppHandle<R>,
     state: tauri::State<'_, AppState>,
-    model: String,
 ) -> Result<(), String> {
-    info!("Completing onboarding with builtin-ai model: {}", model);
+    info!("Completing onboarding");
 
-    // Step 1: Save model configuration to SQLite database FIRST
     let pool = state.db_manager.pool();
 
-    // Onboarding always uses builtin-ai (local LLM)
-    if let Err(e) = SettingsRepository::save_model_config(
-        pool,
-        "builtin-ai",
-        &model,
-        "large-v3",
-        None,
-    ).await {
-        error!("Failed to save builtin-ai model config: {}", e);
-        return Err(format!("Failed to save builtin-ai model config: {}", e));
-    }
-    info!("Saved builtin-ai model config: model={}", model);
-
-    // Save transcription model config - always localWhisper
     if let Err(e) = SettingsRepository::save_transcript_config(
         pool,
         "localWhisper",
@@ -199,20 +182,18 @@ pub async fn complete_onboarding<R: Runtime>(
     }
     info!("Saved transcription model config: provider=localWhisper, model={}", crate::config::DEFAULT_WHISPER_MODEL);
 
-    // Step 2: Only NOW mark onboarding as complete (after DB operations succeed)
     let mut status = load_onboarding_status(&app)
         .await
         .map_err(|e| format!("Failed to load onboarding status: {}", e))?;
 
     status.completed = true;
-    status.current_step = 4; // Max step (4 on macOS with permissions, 3 on other platforms)
+    status.current_step = 4;
     status.model_status.whisper = "downloaded".to_string();
-    status.model_status.summary = "downloaded".to_string();
 
     save_onboarding_status(&app, &status)
         .await
         .map_err(|e| format!("Failed to save completed onboarding status: {}", e))?;
 
-    info!("Onboarding completed successfully with model: {}", model);
+    info!("Onboarding completed successfully");
     Ok(())
 }
