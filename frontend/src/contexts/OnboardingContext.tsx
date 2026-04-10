@@ -18,13 +18,6 @@ interface OnboardingStatus {
   last_updated: string;
 }
 
-interface SummaryModelProgressInfo {
-  percent: number;
-  downloadedMb: number;
-  totalMb: number;
-  speedMbps: number;
-}
-
 interface WhisperProgressInfo {
   percent: number;
   downloadedMb: number;
@@ -37,23 +30,14 @@ interface OnboardingContextType {
   whisperDownloaded: boolean;
   whisperProgress: number;
   whisperProgressInfo: WhisperProgressInfo;
-  summaryModelDownloaded: boolean;
-  summaryModelProgress: number;
-  summaryModelProgressInfo: SummaryModelProgressInfo;
-  selectedSummaryModel: string;
   databaseExists: boolean;
   isBackgroundDownloading: boolean;
-  // Permissions
   permissions: OnboardingPermissions;
   permissionsSkipped: boolean;
-  // Navigation
   goToStep: (step: number) => void;
   goNext: () => void;
   goPrevious: () => void;
-  // Setters
   setWhisperDownloaded: (value: boolean) => void;
-  setSummaryModelDownloaded: (value: boolean) => void;
-  setSelectedSummaryModel: (value: string) => void;
   setDatabaseExists: (value: boolean) => void;
   setPermissionStatus: (permission: keyof OnboardingPermissions, status: PermissionStatus) => void;
   setPermissionsSkipped: (skipped: boolean) => void;
@@ -75,19 +59,9 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     totalMb: 0,
     speedMbps: 0,
   });
-  const [summaryModelDownloaded, setSummaryModelDownloaded] = useState(false);
-  const [summaryModelProgress, setSummaryModelProgress] = useState(0);
-  const [summaryModelProgressInfo, setSummaryModelProgressInfo] = useState<SummaryModelProgressInfo>({
-    percent: 0,
-    downloadedMb: 0,
-    totalMb: 0,
-    speedMbps: 0,
-  });
-  const [selectedSummaryModel, setSelectedSummaryModel] = useState<string>('gemma3:1b');
   const [databaseExists, setDatabaseExists] = useState(false);
   const [isBackgroundDownloading, setIsBackgroundDownloading] = useState(false);
 
-  // Permissions state
   const [permissions, setPermissions] = useState<OnboardingPermissions>({
     microphone: 'not_determined',
     systemAudio: 'not_determined',
@@ -97,48 +71,28 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
 
   const saveTimeoutRef = useRef<NodeJS.Timeout>();
 
-  // Load status on mount and initialize database
   useEffect(() => {
     loadOnboardingStatus();
     checkDatabaseStatus();
     initializeDatabaseInBackground();
-
-    // Fetch and set recommended model
-    const fetchRecommendation = async () => {
-      try {
-        const recommendedModel = await invoke<string>('builtin_ai_get_recommended_model');
-        setSelectedSummaryModel(recommendedModel);
-        console.log('[OnboardingContext] Set recommended model:', recommendedModel);
-      } catch (error) {
-        console.error('[OnboardingContext] Failed to get recommended model:', error);
-        // Keep default gemma3:1b
-      }
-    };
-    fetchRecommendation();
   }, []);
 
-  // Initialize database silently in background (moved from SetupOverviewStep)
   const initializeDatabaseInBackground = async () => {
     try {
-      console.log('[OnboardingContext] Starting background database initialization');
       const isFirstLaunch = await invoke<boolean>('check_first_launch');
 
       if (!isFirstLaunch) {
-        console.log('[OnboardingContext] Database exists, skipping initialization');
         setDatabaseExists(true);
         return;
       }
 
-      // First launch - attempt auto-detection and import
       await performAutoDetection();
     } catch (error) {
       console.error('[OnboardingContext] Database initialization failed:', error);
-      // Don't throw - database init failure shouldn't block onboarding
     }
   };
 
   const performAutoDetection = async () => {
-    // Check Homebrew (macOS only)
     if (typeof navigator !== 'undefined' && navigator.platform?.toLowerCase().includes('mac')) {
       const homebrewDbPath = '/usr/local/var/meetily/meeting_minutes.db';
       try {
@@ -148,7 +102,6 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
         );
 
         if (homebrewCheck?.exists) {
-          console.log('[OnboardingContext] Found Homebrew database, importing');
           await invoke('import_and_initialize_database', { legacyDbPath: homebrewDbPath });
           setDatabaseExists(true);
           return;
@@ -158,11 +111,9 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
       }
     }
 
-    // Check default legacy database location
     try {
       const legacyPath = await invoke<string | null>('check_default_legacy_database');
       if (legacyPath) {
-        console.log('[OnboardingContext] Found legacy database, importing');
         await invoke('import_and_initialize_database', { legacyDbPath: legacyPath });
         setDatabaseExists(true);
         return;
@@ -171,20 +122,15 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
       console.log('[OnboardingContext] Legacy check failed, continuing:', e);
     }
 
-    // No legacy database found - initialize fresh
-    console.log('[OnboardingContext] No legacy database found, initializing fresh');
     await invoke('initialize_fresh_database');
     setDatabaseExists(true);
   };
 
   const isCompletingRef = useRef(false);
 
-  // Auto-save on state change (debounced)
   useEffect(() => {
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
 
-    // Don't auto-save if completed (to avoid overwriting completion status)
-    // Also don't auto-save if we are currently in the process of completing
     if (completed || isCompletingRef.current) return;
 
     saveTimeoutRef.current = setTimeout(() => {
@@ -194,9 +140,8 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     return () => {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     };
-  }, [currentStep, whisperDownloaded, summaryModelDownloaded, completed]);
+  }, [currentStep, whisperDownloaded, completed]);
 
-  // Listen to Whisper download progress
   useEffect(() => {
     const unlisten = listen<{
       modelName: string;
@@ -250,47 +195,12 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
       unlistenComplete.then(fn => fn());
       unlistenError.then(fn => fn());
     };
-  }, [selectedSummaryModel]);
-
-  // Listen to summary model (Built-in AI) download progress
-  useEffect(() => {
-    const unlisten = listen<{
-      model: string;
-      progress: number;
-      downloaded_mb?: number;
-      total_mb?: number;
-      speed_mbps?: number;
-      status: string;
-    }>(
-      'builtin-ai-download-progress',
-      (event) => {
-        const { model, progress, downloaded_mb, total_mb, speed_mbps, status } = event.payload;
-        // Check if this is the selected summary model (gemma3:1b or gemma3:4b)
-        if (model === selectedSummaryModel || model === 'gemma3:1b' || model === 'gemma3:4b') {
-          setSummaryModelProgress(progress);
-          setSummaryModelProgressInfo({
-            percent: progress,
-            downloadedMb: downloaded_mb ?? 0,
-            totalMb: total_mb ?? 0,
-            speedMbps: speed_mbps ?? 0,
-          });
-          if (status === 'completed' || progress >= 100) {
-            setSummaryModelDownloaded(true);
-          }
-        }
-      }
-    );
-
-    return () => {
-      unlisten.then(fn => fn());
-    };
-  }, [selectedSummaryModel]);
+  }, []);
 
   const checkDatabaseStatus = async () => {
     try {
       const isFirstLaunch = await invoke<boolean>('check_first_launch');
       setDatabaseExists(!isFirstLaunch);
-      console.log('[OnboardingContext] Database exists:', !isFirstLaunch);
     } catch (error) {
       console.error('[OnboardingContext] Failed to check database status:', error);
       setDatabaseExists(false);
@@ -301,19 +211,12 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     try {
       const status = await invoke<OnboardingStatus | null>('get_onboarding_status');
       if (status) {
-        console.log('[OnboardingContext] Loaded saved status:', status);
-
-        // Don't trust saved status - verify actual model status on disk
         const verifiedStatus = await verifyModelStatus(status);
 
         setCurrentStep(verifiedStatus.currentStep);
         setCompleted(verifiedStatus.completed);
         setWhisperDownloaded(verifiedStatus.whisperDownloaded);
-        setSummaryModelDownloaded(verifiedStatus.summaryModelDownloaded);
 
-        console.log('[OnboardingContext] Verified status:', verifiedStatus);
-
-        // Check if any downloads are active to restore isBackgroundDownloading state
         await checkActiveDownloads();
       }
     } catch (error) {
@@ -321,60 +224,33 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     }
   };
 
-  // Verify that models actually exist on disk, not just trust saved JSON
   const verifyModelStatus = async (savedStatus: OnboardingStatus) => {
     let whisperDownloaded = false;
-    let summaryModelDownloaded = false;
 
-    // Verify Whisper model exists on disk
     try {
       await invoke('whisper_init');
       whisperDownloaded = await invoke<boolean>('whisper_has_available_models');
-      console.log('[OnboardingContext] Whisper verified on disk:', whisperDownloaded);
     } catch (error) {
       console.warn('[OnboardingContext] Failed to verify Whisper:', error);
       whisperDownloaded = false;
     }
 
-    // Verify Summary model exists on disk - check if ANY model is available
-    // Onboarding always uses builtin-ai (local models)
-    try {
-      const availableModel = await invoke<string | null>('builtin_ai_get_available_summary_model');
-      summaryModelDownloaded = !!availableModel;
-      console.log('[OnboardingContext] Summary model verified on disk:', summaryModelDownloaded, 'model:', availableModel);
-    } catch (error) {
-      console.warn('[OnboardingContext] Failed to verify Summary model:', error);
-      summaryModelDownloaded = false;
-    }
-
-    // Determine the correct step based on verified status
-    // New simplified flow: Step 1: Welcome, Step 2: Setup Overview, Step 3: Download Progress, Step 4: Permissions (macOS)
     let currentStep = savedStatus.current_step;
     let completed = savedStatus.completed;
 
-    // Clamp step to new max (4)
     if (currentStep > 4) {
-      currentStep = 3; // Go to download progress step
+      currentStep = 3;
     }
 
-    // Trust the completed status - don't revert based on model downloads
-    // Downloads continue in background; user stays in main app regardless
     return {
       currentStep,
       completed,
       whisperDownloaded,
-      summaryModelDownloaded,
     };
   };
 
   const saveOnboardingStatus = async () => {
-    // Safety check: if we are in the process of completing, DO NOT save
-    // This prevents a race condition where a download completion event triggers a save
-    // that overwrites the "completed" status set by completeOnboarding
-    if (isCompletingRef.current) {
-      console.log('[OnboardingContext] Skipping saveOnboardingStatus because completion is in progress');
-      return;
-    }
+    if (isCompletingRef.current) return;
 
     try {
       await invoke('save_onboarding_status_cmd', {
@@ -384,7 +260,7 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
           current_step: currentStep,
           model_status: {
             whisper: whisperDownloaded ? 'downloaded' : 'not_downloaded',
-            summary: summaryModelDownloaded ? 'downloaded' : 'not_downloaded',
+            summary: 'not_applicable',
           },
           last_updated: new Date().toISOString(),
         },
@@ -396,51 +272,33 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
 
   const completeOnboarding = async () => {
     try {
-      // Set completion flag to prevent race conditions with auto-save
       isCompletingRef.current = true;
 
-      // Clear any pending auto-saves
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
         saveTimeoutRef.current = undefined;
       }
 
-      // Onboarding always uses builtin-ai with selected model
       await invoke('complete_onboarding', {
-        model: selectedSummaryModel,
+        model: '',
       });
       setCompleted(true);
-      console.log('[OnboardingContext] Onboarding completed with model:', selectedSummaryModel);
 
-      // Reset the flag so subsequent state updates can be saved
       isCompletingRef.current = false;
     } catch (error) {
       console.error('[OnboardingContext] Failed to complete onboarding:', error);
-      isCompletingRef.current = false; // Reset flag on error
-      throw error; // Re-throw so PermissionsStep can handle it
+      isCompletingRef.current = false;
+      throw error;
     }
   };
 
-  // Start background downloads for models (parallel - Whisper first, then Gemma immediately)
-  const startBackgroundDownloads = async (includeGemma: boolean) => {
-    console.log('[OnboardingContext] Starting background downloads, includeGemma:', includeGemma);
+  const startBackgroundDownloads = async (_includeGemma: boolean) => {
     setIsBackgroundDownloading(true);
 
     try {
-      // Start Whisper download first (speech recognition - always required)
       if (!whisperDownloaded) {
-        console.log('[OnboardingContext] Starting Whisper download');
         invoke('whisper_download_model', { modelName: WHISPER_MODEL })
           .catch(err => console.error('[OnboardingContext] Whisper download failed:', err));
-      }
-
-      // Start Gemma download after a delay to prioritize Whisper bandwidth
-      if (includeGemma && !summaryModelDownloaded) {
-        setTimeout(() => {
-          console.log('[OnboardingContext] Starting Gemma download (delayed to prioritize Whisper)');
-          invoke('builtin_ai_download_model', { modelName: selectedSummaryModel || 'gemma3:1b' })
-            .catch(err => console.error('[OnboardingContext] Gemma download failed:', err));
-        }, 3000); // 3 second delay to give Whisper priority
       }
     } catch (error) {
       console.error('[OnboardingContext] Failed to start background downloads:', error);
@@ -449,14 +307,12 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     }
   };
 
-  // Check if any models are currently downloading (for re-entry)
   const checkActiveDownloads = async () => {
     try {
       const models = await invoke<any[]>('whisper_get_available_models');
       const isDownloading = models.some(m => m.status && (typeof m.status === 'object' ? 'Downloading' in m.status : m.status === 'Downloading'));
 
       if (isDownloading) {
-        console.log('[OnboardingContext] Detected active background downloads on mount');
         setIsBackgroundDownloading(true);
       }
     } catch (error) {
@@ -465,7 +321,6 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   };
 
   const retryWhisperDownload = async () => {
-    console.log('[OnboardingContext] Retrying Whisper download');
     try {
       await invoke('whisper_download_model', { modelName: WHISPER_MODEL });
     } catch (error) {
@@ -486,19 +341,11 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const goNext = useCallback(() => {
-    setCurrentStep((prev: number) => {
-      const next = prev + 1;
-      // Don't go past step 4
-      return Math.min(next, 4);
-    });
+    setCurrentStep((prev: number) => Math.min(prev + 1, 4));
   }, []);
 
   const goPrevious = useCallback(() => {
-    setCurrentStep((prev: number) => {
-      const previous = prev - 1;
-      // Don't go below step 1
-      return Math.max(previous, 1);
-    });
+    setCurrentStep((prev: number) => Math.max(prev - 1, 1));
   }, []);
 
   return (
@@ -508,10 +355,6 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
         whisperDownloaded,
         whisperProgress,
         whisperProgressInfo,
-        summaryModelDownloaded,
-        summaryModelProgress,
-        summaryModelProgressInfo,
-        selectedSummaryModel,
         databaseExists,
         isBackgroundDownloading,
         permissions,
@@ -520,8 +363,6 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
         goNext,
         goPrevious,
         setWhisperDownloaded,
-        setSummaryModelDownloaded,
-        setSelectedSummaryModel,
         setDatabaseExists,
         setPermissionStatus,
         setPermissionsSkipped,
