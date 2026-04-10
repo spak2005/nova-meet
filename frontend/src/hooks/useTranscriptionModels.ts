@@ -22,8 +22,7 @@ interface TranscriptModelConfig {
 /**
  * Custom hook for fetching and managing Whisper transcription models.
  *
- * This hook centralizes the model fetching logic that was previously duplicated
- * in ImportAudioDialog and RetranscribeDialog components.
+ * This hook centralizes the model fetching logic for transcription components.
  *
  * @param transcriptModelConfig - User's saved model configuration from context
  * @returns Object containing available models, selected model key, loading state, and fetch function

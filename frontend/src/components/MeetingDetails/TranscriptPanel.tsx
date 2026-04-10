@@ -24,7 +24,6 @@ interface TranscriptPanelProps {
   loadedCount?: number;
   onLoadMore?: () => void;
 
-  // Retranscription props
   meetingId?: string;
   meetingFolderPath?: string | null;
   onRefetchTranscripts?: () => Promise<void>;

@@ -1,7 +1,7 @@
 /// Application configuration constants
 ///
 /// Centralized definitions for default models and settings.
-/// Used across database initialization, import, and retranscription.
+/// Used across database initialization and transcription.
 
 /// Default Whisper model for transcription when no preference is configured.
 /// Quantized large-v3-turbo: high accuracy with ~547 MB download (vs. 1.5 GB for f16).
