@@ -31,7 +31,7 @@ pub fn sanitize_filename(name: &str) -> String {
 /// # Arguments
 /// * `base_path` - Base directory for meetings
 /// * `meeting_name` - Name of the meeting
-/// * `create_checkpoints_dir` - Whether to create .checkpoints/ subdirectory (only needed when auto_save is true)
+/// * `create_checkpoints_dir` - Whether to create .checkpoints/ subdirectory for incremental saving
 pub fn create_meeting_folder(
     base_path: &PathBuf,
     meeting_name: &str,
@@ -45,7 +45,7 @@ pub fn create_meeting_folder(
     // Create main meeting folder
     std::fs::create_dir_all(&meeting_folder)?;
 
-    // Only create .checkpoints subdirectory if requested (when auto_save is true)
+    // Only create .checkpoints subdirectory if requested
     if create_checkpoints_dir {
         let checkpoints_dir = meeting_folder.join(".checkpoints");
         std::fs::create_dir_all(&checkpoints_dir)?;

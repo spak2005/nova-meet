@@ -1,22 +1,15 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { TranscriptModelProps, TranscriptSettings } from "./TranscriptSettings"
-import { RecordingSettings, RecordingPreferences } from "./RecordingSettings"
+import { RecordingSettings } from "./RecordingSettings"
 import { About } from "./About";
 
 interface SettingTabsProps {
-    transcriptModelConfig: TranscriptModelProps;
-    setTranscriptModelConfig: (config: TranscriptModelProps) => void;
-    onSaveTranscript: (config: TranscriptModelProps) => void;
     setSaveSuccess: (success: boolean | null) => void;
     defaultTab?: string;
 }
 
 export function SettingTabs({ 
     setSaveSuccess,
-    defaultTab = "transcriptSettings",
-    transcriptModelConfig,
-    setTranscriptModelConfig,
-    onSaveTranscript,
+    defaultTab = "recordingSettings",
 }: SettingTabsProps) {
 
     const handleTabChange = () => {
@@ -26,16 +19,9 @@ export function SettingTabs({
     return (
         <Tabs defaultValue={defaultTab} className="w-full max-h-[calc(100vh-10rem)] overflow-y-auto" onValueChange={handleTabChange}>
   <TabsList>
-    <TabsTrigger value="transcriptSettings">Transcript</TabsTrigger>
     <TabsTrigger value="recordingSettings">Preferences</TabsTrigger>
     <TabsTrigger value="about">About</TabsTrigger>
   </TabsList>
-<TabsContent value="transcriptSettings">
-    <TranscriptSettings
-    transcriptModelConfig={transcriptModelConfig}
-    setTranscriptModelConfig={setTranscriptModelConfig}
-  />
-  </TabsContent>
   <TabsContent value="recordingSettings">
     <RecordingSettings />
   </TabsContent>

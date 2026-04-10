@@ -1,15 +1,12 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode, useRef } from 'react';
-import { TranscriptModelProps } from '@/components/TranscriptSettings';
 import { SelectedDevices } from '@/components/DeviceSelection';
 import { configService } from '@/services/configService';
 import { invoke } from '@tauri-apps/api/core';
-import { BetaFeatures, BetaFeatureKey, loadBetaFeatures, saveBetaFeatures } from '@/types/betaFeatures';
 
 export interface StorageLocations {
   database: string;
-  models: string;
   recordings: string;
 }
 
@@ -35,10 +32,6 @@ export interface NotificationSettings {
 }
 
 interface ConfigContextType {
-  // Transcript model configuration
-  transcriptModelConfig: TranscriptModelProps;
-  setTranscriptModelConfig: (config: TranscriptModelProps | ((prev: TranscriptModelProps) => TranscriptModelProps)) => void;
-
   // Device configuration
   selectedDevices: SelectedDevices;
   setSelectedDevices: (devices: SelectedDevices) => void;
@@ -50,10 +43,6 @@ interface ConfigContextType {
   // UI preferences
   showConfidenceIndicator: boolean;
   toggleConfidenceIndicator: (checked: boolean) => void;
-
-  // Beta features
-  betaFeatures: BetaFeatures;
-  toggleBetaFeature: (featureKey: BetaFeatureKey, enabled: boolean) => void;
 
   // Preference settings (lazy loaded)
   notificationSettings: NotificationSettings | null;
@@ -67,13 +56,6 @@ const ConfigContext = createContext<ConfigContextType | undefined>(undefined);
 
 
 export function ConfigProvider({ children }: { children: ReactNode }) {
-  // Transcript model configuration state
-  const [transcriptModelConfig, setTranscriptModelConfig] = useState<TranscriptModelProps>({
-    provider: 'localWhisper',
-    model: 'large-v3-turbo-q5_0',
-    apiKey: null
-  });
-
   // Device configuration state
   const [selectedDevices, setSelectedDevices] = useState<SelectedDevices>({
     micDevice: null,
@@ -98,37 +80,12 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     return true;
   });
 
-  // Beta features state (localStorage)
-  const [betaFeatures, setBetaFeatures] = useState<BetaFeatures>(() => {
-    return loadBetaFeatures();
-  });
-
   // Preference settings state (lazy loaded)
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings | null>(null);
   const [storageLocations, setStorageLocations] = useState<StorageLocations | null>(null);
   const [isLoadingPreferences, setIsLoadingPreferences] = useState(false);
   const preferencesLoadedRef = useRef(false);
   const isLoadingRef = useRef(false);
-
-  // Load transcript configuration on mount
-  useEffect(() => {
-    const loadTranscriptConfig = async () => {
-      try {
-        const config = await configService.getTranscriptConfig();
-        if (config) {
-          console.log('[ConfigContext] Loaded saved transcript config:', config);
-          setTranscriptModelConfig({
-            provider: config.provider || 'localWhisper',
-            model: config.model || 'large-v3-turbo-q5_0',
-            apiKey: config.apiKey || null
-          });
-        }
-      } catch (error) {
-        console.error('[ConfigContext] Failed to load transcript config:', error);
-      }
-    };
-    loadTranscriptConfig();
-  }, []);
 
   // Sync language preference to Rust on mount
   useEffect(() => {
@@ -171,14 +128,6 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     window.dispatchEvent(new CustomEvent('confidenceIndicatorChanged', { detail: checked }));
   }, []);
 
-  const toggleBetaFeature = useCallback((featureKey: BetaFeatureKey, enabled: boolean) => {
-    setBetaFeatures(prev => {
-      const updated = { ...prev, [featureKey]: enabled };
-      saveBetaFeatures(updated);
-      return updated;
-    });
-  }, []);
-
   // Lazy load preference settings
   const loadPreferences = useCallback(async () => {
     if (preferencesLoadedRef.current) {
@@ -201,15 +150,13 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
         setNotificationSettings(null);
       }
 
-      const [dbDir, modelsDir, recordingsDir] = await Promise.all([
+      const [dbDir, recordingsDir] = await Promise.all([
         invoke<string>('get_database_directory'),
-        invoke<string>('whisper_get_models_directory'),
         invoke<string>('get_default_recordings_folder_path')
       ]);
 
       setStorageLocations({
         database: dbDir,
-        models: modelsDir,
         recordings: recordingsDir
       });
 
@@ -245,30 +192,23 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value: ConfigContextType = useMemo(() => ({
-    transcriptModelConfig,
-    setTranscriptModelConfig,
     selectedDevices,
     setSelectedDevices,
     selectedLanguage,
     setSelectedLanguage: handleSetSelectedLanguage,
     showConfidenceIndicator,
     toggleConfidenceIndicator,
-    betaFeatures,
-    toggleBetaFeature,
     notificationSettings,
     storageLocations,
     isLoadingPreferences,
     loadPreferences,
     updateNotificationSettings,
   }), [
-    transcriptModelConfig,
     selectedDevices,
     selectedLanguage,
     handleSetSelectedLanguage,
     showConfidenceIndicator,
     toggleConfidenceIndicator,
-    betaFeatures,
-    toggleBetaFeature,
     notificationSettings,
     storageLocations,
     isLoadingPreferences,

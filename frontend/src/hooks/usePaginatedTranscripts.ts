@@ -152,7 +152,7 @@ export function usePaginatedTranscripts({
         }
     }, [hasMore, meetingId, loadTranscriptsAtOffset, isLoading]);
 
-    // Force refetch of data (e.g., after retranscription)
+    // Force refetch of data
     const refetch = useCallback(async () => {
         if (!meetingId) return;
 

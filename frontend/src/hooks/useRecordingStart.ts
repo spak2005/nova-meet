@@ -26,7 +26,6 @@ interface UseRecordingStartReturn {
 export function useRecordingStart(
   isRecording: boolean,
   setIsRecording: (value: boolean) => void,
-  showModal?: (name: 'modelSelector', message?: string) => void
 ): UseRecordingStartReturn {
   const [isAutoStarting, setIsAutoStarting] = useState(false);
 
@@ -35,7 +34,6 @@ export function useRecordingStart(
   const { selectedDevices } = useConfig();
   const { setStatus } = useRecordingState();
 
-  // Generate meeting title with timestamp
   const generateMeetingTitle = useCallback(() => {
     const now = new Date();
     const day = String(now.getDate()).padStart(2, '0');
@@ -47,7 +45,6 @@ export function useRecordingStart(
     return `Meeting ${day}_${month}_${year}_${hours}_${minutes}_${seconds}`;
   }, []);
 
-  // Check if Whisper transcription model is ready
   const checkWhisperReady = useCallback(async (): Promise<boolean> => {
     try {
       await invoke('whisper_init');
@@ -59,45 +56,16 @@ export function useRecordingStart(
     }
   }, []);
 
-  // Check if any model is currently downloading
-  const checkIfModelDownloading = useCallback(async (): Promise<boolean> => {
-    try {
-      const models = await invoke<any[]>('whisper_get_available_models');
-      const isDownloading = models.some(m =>
-        m.status && (
-          typeof m.status === 'object'
-            ? 'Downloading' in m.status
-            : m.status === 'Downloading'
-        )
-      );
-      return isDownloading;
-    } catch (error) {
-      console.error('Failed to check model download status:', error);
-      return false; // Default to not downloading (will show error + modal)
-    }
-  }, []);
-
-  // Handle manual recording start (from button click)
   const handleRecordingStart = useCallback(async () => {
     try {
       console.log('handleRecordingStart called - checking Whisper model status');
 
-      // Check if Whisper transcription model is ready before starting
       const whisperReady = await checkWhisperReady();
       if (!whisperReady) {
-        const isDownloading = await checkIfModelDownloading();
-        if (isDownloading) {
-          toast.info('Model download in progress', {
-            description: 'Please wait for the transcription model to finish downloading before recording.',
-            duration: 5000,
-          });
-        } else {
-          toast.error('Transcription model not ready', {
-            description: 'Please download a transcription model before recording.',
-            duration: 5000,
-          });
-          showModal?.('modelSelector', 'Transcription model setup required');
-        }
+        toast.error('Transcription model not ready', {
+          description: 'Please ensure the transcription model was downloaded during setup. Restart the app to retry.',
+          duration: 5000,
+        });
         setStatus(RecordingStatus.IDLE);
         return;
       }
@@ -107,10 +75,8 @@ export function useRecordingStart(
       const randomTitle = generateMeetingTitle();
       setMeetingTitle(randomTitle);
 
-      // Set STARTING status before initiating backend recording
       setStatus(RecordingStatus.STARTING, 'Initializing recording...');
 
-      // Start the actual backend recording
       console.log('Starting backend recording with meeting:', randomTitle);
       await recordingService.startRecordingWithDevices(
         selectedDevices?.micDevice || null,
@@ -119,23 +85,19 @@ export function useRecordingStart(
       );
       console.log('Backend recording started successfully');
 
-      // Update state after successful backend start
-      // Note: RECORDING status will be set by RecordingStateContext event listener
       console.log('Setting isRecordingState to true');
-      setIsRecording(true); // This will also update the sidebar via the useEffect
-      clearTranscripts(); // Clear previous transcripts when starting new recording
+      setIsRecording(true);
+      clearTranscripts();
       setIsMeetingActive(true);
 
-      // Show recording notification if enabled
       await showRecordingNotification();
     } catch (error) {
       console.error('Failed to start recording:', error);
       setStatus(RecordingStatus.ERROR, error instanceof Error ? error.message : 'Failed to start recording');
-      setIsRecording(false); // Reset state on error
-      // Re-throw so RecordingControls can handle device-specific errors
+      setIsRecording(false);
       throw error;
     }
-  }, [generateMeetingTitle, setMeetingTitle, setIsRecording, clearTranscripts, setIsMeetingActive, checkWhisperReady, checkIfModelDownloading, selectedDevices, showModal, setStatus]);
+  }, [generateMeetingTitle, setMeetingTitle, setIsRecording, clearTranscripts, setIsMeetingActive, checkWhisperReady, selectedDevices, setStatus]);
 
   // Check for autoStartRecording flag and start recording automatically
   useEffect(() => {
@@ -145,35 +107,22 @@ export function useRecordingStart(
         if (shouldAutoStart === 'true' && !isRecording && !isAutoStarting) {
           console.log('Auto-starting recording from navigation...');
           setIsAutoStarting(true);
-          sessionStorage.removeItem('autoStartRecording'); // Clear the flag
+          sessionStorage.removeItem('autoStartRecording');
 
-          // Check if Whisper transcription model is ready before starting
           const whisperReady = await checkWhisperReady();
           if (!whisperReady) {
-            const isDownloading = await checkIfModelDownloading();
-            if (isDownloading) {
-              toast.info('Model download in progress', {
-                description: 'Please wait for the transcription model to finish downloading before recording.',
-                duration: 5000,
-              });
-            } else {
-              toast.error('Transcription model not ready', {
-                description: 'Please download a transcription model before recording.',
-                duration: 5000,
-              });
-              showModal?.('modelSelector', 'Transcription model setup required');
-            }
+            toast.error('Transcription model not ready', {
+              description: 'Please ensure the transcription model was downloaded during setup. Restart the app to retry.',
+              duration: 5000,
+            });
             setStatus(RecordingStatus.IDLE);
             setIsAutoStarting(false);
             return;
           }
 
-          // Start the actual backend recording
           try {
-            // Generate meeting title
             const generatedMeetingTitle = generateMeetingTitle();
 
-            // Set STARTING status before initiating backend recording
             setStatus(RecordingStatus.STARTING, 'Initializing recording...');
 
             console.log('Auto-starting backend recording with meeting:', generatedMeetingTitle);
@@ -184,14 +133,11 @@ export function useRecordingStart(
             );
             console.log('Auto-start backend recording result:', result);
 
-            // Update UI state after successful backend start
-            // Note: RECORDING status will be set by RecordingStateContext event listener
             setMeetingTitle(generatedMeetingTitle);
             setIsRecording(true);
             clearTranscripts();
             setIsMeetingActive(true);
 
-            // Show recording notification if enabled
             await showRecordingNotification();
           } catch (error) {
             console.error('Failed to auto-start recording:', error);
@@ -215,8 +161,6 @@ export function useRecordingStart(
     clearTranscripts,
     setIsMeetingActive,
     checkWhisperReady,
-    checkIfModelDownloading,
-    showModal,
     setStatus,
   ]);
 
@@ -231,32 +175,20 @@ export function useRecordingStart(
       console.log('Direct start from sidebar - checking Whisper model status');
       setIsAutoStarting(true);
 
-      // Check if Whisper transcription model is ready before starting
       const whisperReady = await checkWhisperReady();
       if (!whisperReady) {
-        const isDownloading = await checkIfModelDownloading();
-        if (isDownloading) {
-          toast.info('Model download in progress', {
-            description: 'Please wait for the transcription model to finish downloading before recording.',
-            duration: 5000,
-          });
-        } else {
-          toast.error('Transcription model not ready', {
-            description: 'Please download a transcription model before recording.',
-            duration: 5000,
-          });
-          showModal?.('modelSelector', 'Transcription model setup required');
-        }
+        toast.error('Transcription model not ready', {
+          description: 'Please ensure the transcription model was downloaded during setup. Restart the app to retry.',
+          duration: 5000,
+        });
         setStatus(RecordingStatus.IDLE);
         setIsAutoStarting(false);
         return;
       }
 
       try {
-        // Generate meeting title
         const generatedMeetingTitle = generateMeetingTitle();
 
-        // Set STARTING status before initiating backend recording
         setStatus(RecordingStatus.STARTING, 'Initializing recording...');
 
         console.log('Starting backend recording with meeting:', generatedMeetingTitle);
@@ -267,14 +199,11 @@ export function useRecordingStart(
         );
         console.log('Backend recording result:', result);
 
-        // Update UI state after successful backend start
-        // Note: RECORDING status will be set by RecordingStateContext event listener
         setMeetingTitle(generatedMeetingTitle);
         setIsRecording(true);
         clearTranscripts();
         setIsMeetingActive(true);
 
-        // Show recording notification if enabled
         await showRecordingNotification();
       } catch (error) {
         console.error('Failed to start recording from sidebar:', error);
@@ -300,8 +229,6 @@ export function useRecordingStart(
     clearTranscripts,
     setIsMeetingActive,
     checkWhisperReady,
-    checkIfModelDownloading,
-    showModal,
     setStatus,
   ]);
 

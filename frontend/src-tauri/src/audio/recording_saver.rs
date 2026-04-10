@@ -133,41 +133,20 @@ impl RecordingSaver {
         self.add_transcript_segment(segment);
     }
 
-    /// Start accumulation with optional incremental saving
-    ///
-    /// # Arguments
-    /// * `auto_save` - If true, creates checkpoints and enables saving. If false, audio chunks are discarded.
-    pub fn start_accumulation(&mut self, auto_save: bool) -> mpsc::UnboundedSender<AudioChunk> {
-        if auto_save {
-            info!("Initializing incremental audio saver for recording (auto-save ENABLED)");
-        } else {
-            info!("Starting recording without audio saving (auto-save DISABLED - transcripts only)");
-        }
+    /// Start accumulation with incremental saving (audio is always saved)
+    pub fn start_accumulation(&mut self) -> mpsc::UnboundedSender<AudioChunk> {
+        info!("Initializing incremental audio saver for recording");
 
         // Create channel for receiving audio chunks
         let (sender, receiver) = mpsc::unbounded_channel::<AudioChunk>();
         self.chunk_receiver = Some(receiver);
 
-        // Initialize meeting folder and incremental saver ONLY if auto_save is enabled
-        if auto_save {
-            if let Some(name) = self.meeting_name.clone() {
-                match self.initialize_meeting_folder(&name, true) {
-                    Ok(()) => info!("Successfully initialized meeting folder with checkpoints"),
-                    Err(e) => {
-                        error!("Failed to initialize meeting folder: {}", e);
-                        // Continue anyway - will use fallback flat structure
-                    }
-                }
-            }
-        } else {
-            // When auto_save is false, still create meeting folder for transcripts/metadata
-            // but skip .checkpoints directory
-            if let Some(name) = self.meeting_name.clone() {
-                match self.initialize_meeting_folder(&name, false) {
-                    Ok(()) => info!("Successfully initialized meeting folder (transcripts only)"),
-                    Err(e) => {
-                        error!("Failed to initialize meeting folder: {}", e);
-                    }
+        // Initialize meeting folder and incremental saver
+        if let Some(name) = self.meeting_name.clone() {
+            match self.initialize_meeting_folder(&name, true) {
+                Ok(()) => info!("Successfully initialized meeting folder with checkpoints"),
+                Err(e) => {
+                    error!("Failed to initialize meeting folder: {}", e);
                 }
             }
         }
@@ -175,11 +154,10 @@ impl RecordingSaver {
         // Start accumulation task
         let is_saving_clone = self.is_saving.clone();
         let incremental_saver_arc = self.incremental_saver.clone();
-        let save_audio = auto_save;
 
         if let Some(mut receiver) = self.chunk_receiver.take() {
             tokio::spawn(async move {
-                info!("Recording saver accumulation task started (save_audio: {})", save_audio);
+                info!("Recording saver accumulation task started");
 
                 while let Some(chunk) = receiver.recv().await {
                     // Check if we should continue
@@ -193,20 +171,13 @@ impl RecordingSaver {
                         break;
                     }
 
-                    // Only process audio chunks if auto_save is enabled
-                    if save_audio {
-                        // Add chunk to incremental saver
-                        if let Some(saver_arc) = &incremental_saver_arc {
-                            let mut saver_guard = saver_arc.lock().await;
-                            if let Err(e) = saver_guard.add_chunk(chunk) {
-                                error!("Failed to add chunk to incremental saver: {}", e);
-                            }
-                        } else {
-                            error!("Incremental saver not available while accumulating");
+                    if let Some(saver_arc) = &incremental_saver_arc {
+                        let mut saver_guard = saver_arc.lock().await;
+                        if let Err(e) = saver_guard.add_chunk(chunk) {
+                            error!("Failed to add chunk to incremental saver: {}", e);
                         }
                     } else {
-                        // auto_save is false: discard audio chunk (no-op)
-                        // Transcription already happened in the pipeline before this point
+                        error!("Incremental saver not available while accumulating");
                     }
                 }
 
@@ -234,7 +205,7 @@ impl RecordingSaver {
         // Create meeting folder structure (with or without .checkpoints/ subdirectory)
         let meeting_folder = create_meeting_folder(&base_folder, meeting_name, create_checkpoints)?;
 
-        // Only initialize incremental saver if checkpoints are needed (auto_save is true)
+        // Only initialize incremental saver if checkpoints are needed
         if create_checkpoints {
             let incremental_saver = IncrementalAudioSaver::new(meeting_folder.clone(), 48000)?;
             self.incremental_saver = Some(Arc::new(AsyncMutex::new(incremental_saver)));
@@ -370,7 +341,7 @@ impl RecordingSaver {
         // Give time for final chunks
         tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
 
-        // Check if incremental saver exists (indicates auto_save was enabled)
+        // Check if incremental saver exists
         let should_save_audio = self.incremental_saver.is_some();
 
         if !should_save_audio {
