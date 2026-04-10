@@ -51,7 +51,6 @@ const Sidebar: React.FC = () => {
     isSearching,
     meetings,
     setMeetings,
-    serverAddress
   } = useSidebar();
 
   // Get recording state from RecordingStateContext (single source of truth)
@@ -96,14 +95,7 @@ const Sidebar: React.FC = () => {
   const [deleteModalState, setDeleteModalState] = useState<{ isOpen: boolean; itemId: string | null }>({ isOpen: false, itemId: null });
 
   useEffect(() => {
-    // Note: Don't set hardcoded defaults - let DB be the source of truth
     const fetchTranscriptSettings = async () => {
-      // Only make API call if serverAddress is loaded
-      if (!serverAddress) {
-        console.log('Waiting for server address to load before fetching transcript settings');
-        return;
-      }
-
       try {
         const data = await invoke('api_get_transcript_config') as any;
         if (data && data.provider !== null) {
@@ -114,7 +106,7 @@ const Sidebar: React.FC = () => {
       }
     };
     fetchTranscriptSettings();
-  }, [serverAddress]);
+  }, []);
 
   const handleSaveTranscriptConfig = async (updatedConfig?: TranscriptModelProps) => {
     try {
