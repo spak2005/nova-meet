@@ -54,7 +54,7 @@ export function WelcomeStep() {
           >
             Get Started
           </Button>
-          <p className="text-xs text-center text-gray-500">Takes less than one minute</p>
+          <p className="text-xs text-center text-gray-500">Takes less than 60 seconds</p>
         </div>
       </div>
     </OnboardingContainer>
