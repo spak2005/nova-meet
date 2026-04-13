@@ -264,17 +264,16 @@ const Sidebar: React.FC = () => {
     setExpandedFolders(newExpanded);
   };
 
-  // Expose setShowModelSettings to window for Rust tray to call
+  // Expose openSettings to window for Rust tray to call
   useEffect(() => {
     (window as any).openSettings = () => {
-      setShowModelSettings(true);
+      router.push('/settings');
     };
 
-    // Cleanup on unmount
     return () => {
       delete (window as any).openSettings;
     };
-  }, []);
+  }, [router]);
 
   const renderCollapsedIcons = () => {
     if (!isCollapsed) return null;
