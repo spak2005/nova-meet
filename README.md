@@ -141,15 +141,11 @@ Transcribe meetings entirely on your device using **Whisper** models. No cloud r
     <img src="docs/home.png" width="650" style="border-radius: 10px;" alt="Meetily Demo" />
 </p>
 
-### 📥 Import & Enhance `Beta`
+### 📥 Import & Enhance `Planned`
 
-Import existing audio files to generate transcripts, or enhance to re-transcribe any recorded meeting with a different model or language, all processed locally.
+Import existing audio files to generate transcripts, or re-transcribe any recorded meeting with a different model or language, all processed locally. This feature is currently under development.
 
-> Contributed by [Jeremi Joslin](https://github.com/jeremi), improved by [Vishnu P S](https://github.com/p-s-vishnu) and [Mohammed Safvan](https://github.com/mohammedsafvan)
-
-<p align="center">
-    <img src="docs/meetily-export.gif" width="650" style="border-radius: 10px;" alt="Import and Enhance" />
-</p>
+> Originally contributed by [Jeremi Joslin](https://github.com/jeremi), improved by [Vishnu P S](https://github.com/p-s-vishnu) and [Mohammed Safvan](https://github.com/mohammedsafvan)
 
 ### 🔒 Privacy-First Design
 
