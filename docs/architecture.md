@@ -15,14 +15,12 @@ graph TD
         C[Audio Engine]
         D[Transcription Engine]
         E[Database]
-        F[Summary Engine]
     end
 
     A -- Tauri Commands --> B
     B -- Manages --> C
     B -- Manages --> D
     B -- Manages --> E
-    B -- Manages --> F
 ```
 
 ## Component Details
@@ -37,5 +35,4 @@ graph TD
 *   **Tauri Core:** The heart of the application, responsible for managing the window, handling events, and exposing the Rust core to the frontend.
 *   **Audio Engine:** Captures audio from the microphone and system, processes it, and prepares it for transcription.
 *   **Transcription Engine:** Uses Whisper (via whisper-rs) to transcribe the captured audio locally. It can be accelerated with a GPU (Metal on macOS, CUDA/Vulkan on Windows/Linux).
-*   **Database:** A local SQLite database that stores meeting metadata, transcripts, and summaries.
-*   **Summary Engine:** Generates meeting summaries using various Large Language Models (LLMs), including local models via Ollama.
+*   **Database:** A local SQLite database that stores meeting metadata and transcripts.
