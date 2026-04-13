@@ -682,7 +682,6 @@ impl AudioCapture {
 pub struct AudioPipeline {
     receiver: mpsc::UnboundedReceiver<AudioChunk>,
     transcription_sender: mpsc::UnboundedSender<AudioChunk>,
-    state: Arc<RecordingState>,
     vad_processor: ContinuousVadProcessor,
     sample_rate: u32,
     chunk_id_counter: u64,
@@ -743,13 +742,15 @@ impl AudioPipeline {
         let ring_buffer = AudioMixerRingBuffer::new(sample_rate);
         let mixer = ProfessionalAudioMixer::new(sample_rate);
 
-        // Note: target_chunk_duration_ms is ignored - VAD controls segmentation now
+        // target_chunk_duration_ms and state are accepted for API compatibility
+        // but no longer used; VAD controls segmentation, and the pipeline runs
+        // until the channel closes rather than checking recording state
         let _ = target_chunk_duration_ms;
+        let _ = state;
 
         Self {
             receiver,
             transcription_sender,
-            state,
             vad_processor,
             sample_rate,
             chunk_id_counter: 0,
