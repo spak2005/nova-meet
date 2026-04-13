@@ -30,7 +30,7 @@
 </p>
     <p align="center">
 
-A privacy-first AI meeting assistant that captures, transcribes, and summarizes meetings entirely on your infrastructure. Built by expert AI engineers passionate about data sovereignty and open source solutions. Perfect for enterprises that need advanced meeting intelligence without compromising on privacy, compliance, or control.
+A privacy-first AI meeting assistant that captures and transcribes meetings entirely on your infrastructure. Built by expert AI engineers passionate about data sovereignty and open source solutions. Perfect for enterprises that need advanced meeting intelligence without compromising on privacy, compliance, or control.
 
 </p>
 
@@ -66,7 +66,7 @@ A privacy-first AI meeting assistant that captures, transcribes, and summarizes 
 
 ## Introduction
 
-Meetily is a privacy-first AI meeting assistant that runs entirely on your local machine. It captures your meetings, transcribes them in real-time, and generates summaries, all without sending any data to the cloud. This makes it the perfect solution for professionals and enterprises who need to maintain complete control over their sensitive information.
+Meetily is a privacy-first AI meeting assistant that runs entirely on your local machine. It captures your meetings and transcribes them in real-time, all without sending any data to the cloud. This makes it the perfect solution for professionals and enterprises who need to maintain complete control over their sensitive information.
 
 ## Why Meetily?
 
@@ -210,7 +210,7 @@ If you want to contribute to Meetily or build it from source, you'll need to hav
 - **Power users** who need advanced export formats and custom workflows
 - **Compliance-focused organizations** requiring GDPR readiness
 
-> **Note:** Meetily Community Edition remains **free & open source forever** with local transcription, AI summaries, and core features. PRO is a separate professional solution for users who need enhanced accuracy and advanced capabilities.
+> **Note:** Meetily Community Edition remains **free & open source forever** with local transcription and core features. PRO is a separate professional solution for users who need enhanced accuracy and advanced capabilities.
 
 For organizations needing 100+ users or managed compliance solutions, explore [Meetily Enterprise](https://meetily.ai/enterprise/).
 
