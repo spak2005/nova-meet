@@ -1,13 +1,12 @@
-//! Orchestrates a single follow-up generation: fetch transcript, stream the
+//! Orchestrates a single follow-up generation: fetch transcript, call the
 //! proxy, persist the resulting draft.
 
 use anyhow::{anyhow, Context, Result};
-use futures_util::StreamExt;
 use serde::Serialize;
 use sqlx::SqlitePool;
 use tauri::{AppHandle, Emitter};
 
-use super::client::{DraftFollowupRequest, FollowupEvent, ProxyLlmClient};
+use super::client::{DraftFollowupRequest, ProxyLlmClient};
 use super::config::{FOLLOWUP_MODEL, MAX_TRANSCRIPT_CHARS, PROMPT_VERSION};
 use super::types::FollowupDoneEvent;
 use crate::database::repositories::followup::FollowupRepository;
@@ -15,7 +14,6 @@ use crate::database::repositories::followup::FollowupRepository;
 /// Tauri event names. Kept as constants so frontend services can mirror them
 /// without typo risk. Listed centrally here for easy grep.
 pub const EVT_GENERATING: &str = "followup-generating";
-pub const EVT_PROGRESS: &str = "followup-progress";
 pub const EVT_READY: &str = "followup-ready";
 pub const EVT_ERROR: &str = "followup-error";
 
@@ -24,14 +22,6 @@ pub const EVT_ERROR: &str = "followup-error";
 struct GeneratingPayload<'a> {
     meeting_id: &'a str,
     followup_id: &'a str,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ProgressPayload<'a> {
-    meeting_id: &'a str,
-    followup_id: &'a str,
-    delta: &'a str,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -88,17 +78,6 @@ impl FollowupGenerator {
             GeneratingPayload {
                 meeting_id,
                 followup_id,
-            },
-        );
-    }
-
-    fn emit_progress(&self, meeting_id: &str, followup_id: &str, delta: &str) {
-        let _ = self.app.emit(
-            EVT_PROGRESS,
-            ProgressPayload {
-                meeting_id,
-                followup_id,
-                delta,
             },
         );
     }
@@ -187,12 +166,12 @@ impl FollowupGenerator {
     }
 
     /// Inner helper that does the proxy round-trip and returns the parsed
-    /// `done` event without touching the DB. Split out so `generate` can
+    /// response without touching the DB. Split out so `generate` can
     /// uniformly write ready/error rows from the result.
     async fn run_generation(
         &self,
         meeting_id: &str,
-        followup_id: &str,
+        _followup_id: &str,
     ) -> Result<FollowupDoneEvent> {
         let (title, transcript) = self.load_meeting_for_proxy(meeting_id).await?;
 
@@ -202,35 +181,10 @@ impl FollowupGenerator {
             transcript,
         };
 
-        let mut stream = self
-            .client
-            .draft_followup_stream_with_retry(req)
+        self.client
+            .draft_followup_with_retry(req)
             .await
-            .context("opening proxy stream")?;
-
-        let mut last_error: Option<String> = None;
-        while let Some(raw) = stream.next().await {
-            let raw = raw.context("reading proxy stream")?;
-            match raw.into_followup_event()? {
-                FollowupEvent::Token(tok) => {
-                    self.emit_progress(meeting_id, followup_id, &tok.delta);
-                }
-                FollowupEvent::Done(done) => return Ok(done),
-                FollowupEvent::Error(err) => {
-                    last_error = Some(err.message);
-                }
-                FollowupEvent::Unknown { event, data } => {
-                    log::debug!("[followup] ignoring unknown SSE event {event}: {data}");
-                }
-            }
-        }
-
-        Err(anyhow!(
-            "proxy stream ended without a `done` event{}",
-            last_error
-                .map(|m| format!(": {m}"))
-                .unwrap_or_default()
-        ))
+            .context("calling proxy")
     }
 
     /// Pull the meeting title + a single concatenated transcript string. We
