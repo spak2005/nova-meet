@@ -20,14 +20,12 @@ interface FollowupActionsProps {
   subject: string;
   recipients: FollowupRecipient[];
   bodyMarkdown: string;
-  onSent: () => void;
 }
 
 export function FollowupActions({
   subject,
   recipients,
   bodyMarkdown,
-  onSent,
 }: FollowupActionsProps) {
   const handleOpenInMail = () => {
     try {
@@ -35,7 +33,6 @@ export function FollowupActions({
       // window.location works inside the Tauri webview and lets the OS
       // pick the user's default mail handler.
       window.location.href = url;
-      onSent();
     } catch (err) {
       console.error('[FollowupActions] open in mail failed', err);
       toast.error('Could not open mail app');

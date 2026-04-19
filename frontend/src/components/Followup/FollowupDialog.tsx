@@ -41,7 +41,6 @@ export function FollowupDialog() {
     errorMessage,
     update,
     generate,
-    markSent,
   } = useFollowup();
 
   // Treat "no followup row yet" as the generating state — the row will
@@ -121,11 +120,6 @@ export function FollowupDialog() {
               subject={subject}
               recipients={recipients}
               bodyMarkdown={bodyMarkdown}
-              onSent={() => {
-                markSent().catch((err) => {
-                  console.error('[FollowupDialog] markSent failed', err);
-                });
-              }}
             />
           </>
         )}
