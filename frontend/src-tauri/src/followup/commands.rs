@@ -4,8 +4,46 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use super::generator::{FollowupGenerator, EVT_GENERATING};
+use super::types::{FollowupActionItem, FollowupRecipient, FollowupView};
+use crate::database::models::MeetingFollowup;
 use crate::database::repositories::followup::FollowupRepository;
 use crate::state::AppState;
+
+/// Convert a raw DB row to the camelCase shape the frontend consumes,
+/// parsing the JSON-encoded columns into typed Rust structures.
+///
+/// JSON parse errors are tolerated: an unparseable column degrades to an
+/// empty list rather than failing the whole command, since the user can
+/// still see + edit the rest of the draft.
+fn row_to_view(row: MeetingFollowup) -> FollowupView {
+    let recipients: Vec<FollowupRecipient> = row
+        .recipients_json
+        .as_deref()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_default();
+
+    let action_items: Vec<FollowupActionItem> = row
+        .action_items_json
+        .as_deref()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_default();
+
+    FollowupView {
+        id: row.id,
+        meeting_id: row.meeting_id,
+        status: row.status,
+        subject: row.subject,
+        recipients,
+        body_markdown: row.body_markdown,
+        action_items,
+        error_message: row.error_message,
+        prompt_version: row.prompt_version,
+        model: row.model,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        sent_at: row.sent_at,
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,4 +97,23 @@ pub async fn generate_followup(
     });
 
     Ok(followup_id)
+}
+
+/// Look up the (single) follow-up associated with a meeting. Returns `null`
+/// if no generation has ever been started for it.
+///
+/// Used by the dialog when it opens (e.g. user reopened a past meeting and
+/// we need to hydrate the current draft state).
+#[tauri::command]
+pub async fn get_followup(
+    state: State<'_, AppState>,
+    meeting_id: String,
+) -> Result<Option<FollowupView>, String> {
+    let pool = state.db_manager.pool();
+
+    let row = FollowupRepository::get_by_meeting_id(pool, &meeting_id)
+        .await
+        .map_err(|e| format!("failed to load followup: {e}"))?;
+
+    Ok(row.map(row_to_view))
 }
