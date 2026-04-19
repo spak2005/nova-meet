@@ -29,7 +29,7 @@ import { useFollowup } from '@/contexts/FollowupContext';
 import { FollowupGenerating } from './FollowupGenerating';
 
 export function FollowupDialog() {
-  const { isOpen, close, followup, errorMessage } = useFollowup();
+  const { isOpen, close, followup, generatingPreview, errorMessage } = useFollowup();
 
   // Treat "no followup row yet" as the generating state — the row will
   // appear momentarily once the create_pending_followup INSERT lands and
@@ -52,7 +52,7 @@ export function FollowupDialog() {
           </DialogDescription>
         </DialogHeader>
 
-        {status === 'generating' && <FollowupGenerating />}
+        {status === 'generating' && <FollowupGenerating preview={generatingPreview} />}
         {status === 'ready' && (
           <div className="py-6 text-sm text-muted-foreground">
             Draft ready (UI lands in A40).
