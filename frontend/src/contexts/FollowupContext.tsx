@@ -8,7 +8,6 @@
  * Owns:
  *   - which meeting's follow-up the dialog should display (if any)
  *   - the currently-known persisted FollowupView
- *   - the live token-by-token preview while the model is still generating
  *   - the last error from a failed generation
  *
  * The Tauri events emitted by `followup/generator.rs` are subscribed to once,
@@ -36,7 +35,6 @@ interface FollowupContextValue {
   isOpen: boolean;
   activeMeetingId: string | null;
   followup: FollowupView | null;
-  generatingPreview: string;
   errorMessage: string | null;
 
   /** Open the dialog for a meeting. Hydrates `followup` from the DB. */
@@ -61,7 +59,6 @@ export function FollowupProvider({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeMeetingId, setActiveMeetingId] = useState<string | null>(null);
   const [followup, setFollowup] = useState<FollowupView | null>(null);
-  const [generatingPreview, setGeneratingPreview] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // The latest meeting id, exposed via ref so event handlers (which capture
@@ -84,7 +81,6 @@ export function FollowupProvider({ children }: { children: React.ReactNode }) {
     async (meetingId: string) => {
       setActiveMeetingId(meetingId);
       setIsOpen(true);
-      setGeneratingPreview('');
       setErrorMessage(null);
       await refresh(meetingId);
     },
@@ -99,7 +95,6 @@ export function FollowupProvider({ children }: { children: React.ReactNode }) {
     async (meetingId: string) => {
       setActiveMeetingId(meetingId);
       setIsOpen(true);
-      setGeneratingPreview('');
       setErrorMessage(null);
       try {
         await followupService.generate(meetingId);
@@ -163,21 +158,13 @@ export function FollowupProvider({ children }: { children: React.ReactNode }) {
     const setup = async () => {
       const offGenerating = await followupService.onGenerating(async (payload) => {
         if (payload.meetingId !== activeMeetingIdRef.current) return;
-        setGeneratingPreview('');
         setErrorMessage(null);
         await refresh(payload.meetingId);
       });
       unlisteners.push(offGenerating);
 
-      const offProgress = await followupService.onProgress((payload) => {
-        if (payload.meetingId !== activeMeetingIdRef.current) return;
-        setGeneratingPreview((prev) => prev + payload.delta);
-      });
-      unlisteners.push(offProgress);
-
       const offReady = await followupService.onReady(async (payload) => {
         if (payload.meetingId !== activeMeetingIdRef.current) return;
-        setGeneratingPreview('');
         await refresh(payload.meetingId);
       });
       unlisteners.push(offReady);
@@ -210,7 +197,6 @@ export function FollowupProvider({ children }: { children: React.ReactNode }) {
       isOpen,
       activeMeetingId,
       followup,
-      generatingPreview,
       errorMessage,
       open,
       close,
@@ -222,7 +208,6 @@ export function FollowupProvider({ children }: { children: React.ReactNode }) {
       isOpen,
       activeMeetingId,
       followup,
-      generatingPreview,
       errorMessage,
       open,
       close,

@@ -38,7 +38,6 @@ export function FollowupDialog() {
     close,
     followup,
     activeMeetingId,
-    generatingPreview,
     errorMessage,
     update,
     generate,
@@ -108,7 +107,7 @@ export function FollowupDialog() {
           </DialogDescription>
         </DialogHeader>
 
-        {status === 'generating' && <FollowupGenerating preview={generatingPreview} />}
+        {status === 'generating' && <FollowupGenerating />}
         {status === 'ready' && followup && (
           <>
             <FollowupReady
