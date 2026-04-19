@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "@hono/node-server": "^1.13.0",
-    "hono": "^4.6.0"
+    "hono": "^4.6.0",
+    "openai": "^4.70.0"
   },
   "devDependencies": {
     "@types/node": "^20.12.0",
