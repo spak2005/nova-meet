@@ -9,7 +9,7 @@
 /// at a local or staging proxy.
 pub const PROXY_BASE_URL: &str = match option_env!("VRA_AGENT_BACKEND_URL") {
     Some(url) => url,
-    None => "https://vra-agent-backend.up.railway.app",
+    None => "https://vra-agent-production.up.railway.app",
 };
 
 /// Path of the streaming follow-up endpoint on the proxy.
