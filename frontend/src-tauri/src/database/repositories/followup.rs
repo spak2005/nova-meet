@@ -53,6 +53,51 @@ impl FollowupRepository {
         Ok(id)
     }
 
+    /// Mark a follow-up as successfully generated and persist the model's
+    /// structured output. Called by FollowupGenerator (A17+) on the `done`
+    /// SSE event from the backend.
+    pub async fn update_followup_ready(
+        pool: &SqlitePool,
+        id: &str,
+        subject: &str,
+        recipients_json: &str,
+        body_markdown: &str,
+        action_items_json: &str,
+        prompt_version: &str,
+        model: &str,
+    ) -> Result<bool, sqlx::Error> {
+        let now = Utc::now().to_rfc3339();
+
+        let result = sqlx::query(
+            r#"
+            UPDATE meeting_followups SET
+                status            = ?,
+                subject           = ?,
+                recipients_json   = ?,
+                body_markdown     = ?,
+                action_items_json = ?,
+                prompt_version    = ?,
+                model             = ?,
+                error_message     = NULL,
+                updated_at        = ?
+            WHERE id = ?
+            "#,
+        )
+        .bind(FollowupStatus::Ready.as_str())
+        .bind(subject)
+        .bind(recipients_json)
+        .bind(body_markdown)
+        .bind(action_items_json)
+        .bind(prompt_version)
+        .bind(model)
+        .bind(&now)
+        .bind(id)
+        .execute(pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
     /// Look up the (single) follow-up for a meeting. Returns `None` if no
     /// generation has ever been started for it.
     pub async fn get_by_meeting_id(
