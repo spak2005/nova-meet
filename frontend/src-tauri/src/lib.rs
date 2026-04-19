@@ -560,6 +560,11 @@ pub fn run() {
             onboarding::save_onboarding_status_cmd,
             onboarding::reset_onboarding_status_cmd,
             onboarding::complete_onboarding,
+            // Follow-up email commands (vra-agent)
+            followup::commands::generate_followup,
+            followup::commands::get_followup,
+            followup::commands::update_followup,
+            followup::commands::mark_followup_sent,
             // System settings commands
             #[cfg(target_os = "macos")]
             utils::open_system_settings,
