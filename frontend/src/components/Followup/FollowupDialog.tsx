@@ -16,7 +16,7 @@
  * Subsequent commits fill in the per-state content.
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 import {
   Dialog,
@@ -26,7 +26,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useFollowup } from '@/contexts/FollowupContext';
+import type { FollowupRecipient } from '@/services/followupService';
 import { FollowupGenerating } from './FollowupGenerating';
+import { FollowupReady } from './FollowupReady';
 
 export function FollowupDialog() {
   const { isOpen, close, followup, generatingPreview, errorMessage } = useFollowup();
@@ -35,6 +37,20 @@ export function FollowupDialog() {
   // appear momentarily once the create_pending_followup INSERT lands and
   // the followup-generating event fires.
   const status = followup?.status ?? 'generating';
+
+  // Local edit buffer so typing stays snappy. Synced FROM the persisted
+  // FollowupView whenever it changes (e.g. on first ready event); changes
+  // flow back out via FollowupContext.update in A41.
+  const [subject, setSubject] = useState('');
+  const [recipients, setRecipients] = useState<FollowupRecipient[]>([]);
+  const [bodyMarkdown, setBodyMarkdown] = useState('');
+
+  useEffect(() => {
+    if (!followup) return;
+    setSubject(followup.subject ?? '');
+    setRecipients(followup.recipients);
+    setBodyMarkdown(followup.bodyMarkdown ?? '');
+  }, [followup?.id, followup?.status]);
 
   return (
     <Dialog
@@ -53,10 +69,16 @@ export function FollowupDialog() {
         </DialogHeader>
 
         {status === 'generating' && <FollowupGenerating preview={generatingPreview} />}
-        {status === 'ready' && (
-          <div className="py-6 text-sm text-muted-foreground">
-            Draft ready (UI lands in A40).
-          </div>
+        {status === 'ready' && followup && (
+          <FollowupReady
+            subject={subject}
+            recipients={recipients}
+            bodyMarkdown={bodyMarkdown}
+            actionItems={followup.actionItems}
+            onSubjectChange={setSubject}
+            onRecipientsChange={setRecipients}
+            onBodyChange={setBodyMarkdown}
+          />
         )}
         {status === 'error' && (
           <div className="py-6 text-sm text-muted-foreground">
