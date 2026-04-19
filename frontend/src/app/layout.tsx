@@ -20,6 +20,7 @@ import { DownloadProgressToastProvider } from '@/components/shared/DownloadProgr
 
 import { RecordingPostProcessingProvider } from '@/contexts/RecordingPostProcessingProvider'
 import { FollowupProvider } from '@/contexts/FollowupContext'
+import { FollowupDialog } from '@/components/Followup/FollowupDialog'
 
 
 const sourceSans3 = Source_Sans_3({
@@ -110,6 +111,9 @@ export default function RootLayout({
                             <RecordingPostProcessingProvider>
                                 {/* Download progress toast provider - listens for background downloads */}
                                 <DownloadProgressToastProvider />
+
+                                {/* Global follow-up draft modal — auto-opens after every meeting */}
+                                <FollowupDialog />
 
                                 {/* Show onboarding or main app */}
                                 {showOnboarding ? (
