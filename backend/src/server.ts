@@ -1,12 +1,12 @@
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 
+import { config } from './config.js';
+
 const app = new Hono();
 
 app.get('/health', (c) => c.json({ ok: true }));
 
-const port = Number(process.env.PORT ?? 8787);
-
-serve({ fetch: app.fetch, port }, (info) => {
+serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`vra-agent-backend listening on http://localhost:${info.port}`);
 });
