@@ -141,4 +141,67 @@ impl FollowupRepository {
 
         Ok(row)
     }
+
+    /// Persist user edits from the follow-up dialog. Called debounced from
+    /// the frontend on every change to subject / recipients / body.
+    ///
+    /// Does NOT change `status`: if the user edits a `ready` draft it stays
+    /// `ready`. If they edit one that was previously marked `sent`, that
+    /// flips back to `ready` so the row reflects the freshest user intent.
+    pub async fn update_followup_user_edit(
+        pool: &SqlitePool,
+        id: &str,
+        subject: &str,
+        recipients_json: &str,
+        body_markdown: &str,
+    ) -> Result<bool, sqlx::Error> {
+        let now = Utc::now().to_rfc3339();
+
+        let result = sqlx::query(
+            r#"
+            UPDATE meeting_followups SET
+                subject         = ?,
+                recipients_json = ?,
+                body_markdown   = ?,
+                status          = CASE WHEN status = ? THEN ? ELSE status END,
+                updated_at      = ?
+            WHERE id = ?
+            "#,
+        )
+        .bind(subject)
+        .bind(recipients_json)
+        .bind(body_markdown)
+        .bind(FollowupStatus::Sent.as_str())
+        .bind(FollowupStatus::Ready.as_str())
+        .bind(&now)
+        .bind(id)
+        .execute(pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Flip a follow-up to `sent` and stamp sent_at. Called when the user
+    /// hits Copy or Open in Mail. Idempotent.
+    pub async fn mark_sent(pool: &SqlitePool, id: &str) -> Result<bool, sqlx::Error> {
+        let now = Utc::now().to_rfc3339();
+
+        let result = sqlx::query(
+            r#"
+            UPDATE meeting_followups SET
+                status     = ?,
+                sent_at    = COALESCE(sent_at, ?),
+                updated_at = ?
+            WHERE id = ?
+            "#,
+        )
+        .bind(FollowupStatus::Sent.as_str())
+        .bind(&now)
+        .bind(&now)
+        .bind(id)
+        .execute(pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
 }
