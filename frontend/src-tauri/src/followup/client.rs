@@ -60,6 +60,27 @@ impl ProxyLlmClient {
         &self.http
     }
 
+    /// Same as [`draft_followup_stream`], but retries the *initial connection*
+    /// once on transient failures (timeout, connect error, 5xx). Mid-stream
+    /// failures are NOT retried because we may have already yielded tokens
+    /// to the caller and replaying them would corrupt the UI.
+    pub async fn draft_followup_stream_with_retry(
+        &self,
+        req: DraftFollowupRequest,
+    ) -> Result<impl Stream<Item = Result<RawSseEvent>> + Send> {
+        match self.draft_followup_stream(req.clone()).await {
+            Ok(stream) => Ok(stream),
+            Err(e) if is_transient_error(&e) => {
+                log::warn!(
+                    "[followup] proxy connect failed transiently, retrying once: {e:#}"
+                );
+                tokio::time::sleep(Duration::from_millis(750)).await;
+                self.draft_followup_stream(req).await
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     /// Issue `POST /v1/draft-followup` and return a stream of raw SSE events
     /// as the proxy emits them. The stream ends when the connection closes
     /// (i.e. the proxy sent its `done` event and hung up).
