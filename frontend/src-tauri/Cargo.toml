@@ -104,7 +104,6 @@ silero_rs = { git = "https://github.com/emotechlab/silero-rs", rev = "26a6460", 
 tokio = { version = "1.32.0", features = ["full", "tracing"] }
 tokio-util = "0.7"  # Utilities for tokio including CancellationToken
 async-trait = "0.1"  # Trait abstraction for async methods
-async-stream = "0.3"  # `stream! {}` macro for ergonomic Stream construction (used by followup module)
 
 reqwest = { version = "0.11", features = ["blocking", "multipart", "json", "stream"] }
 

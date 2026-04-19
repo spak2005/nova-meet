@@ -29,25 +29,15 @@ pub struct FollowupDraft {
     pub action_items: Vec<FollowupActionItem>,
 }
 
-/// Top-level `done` SSE event payload.
+/// Top-level response body from `POST /v1/draft-followup`.
+/// Named `...DoneEvent` for historical reasons (previously an SSE event);
+/// kept for now to avoid touching every call site.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FollowupDoneEvent {
     pub meeting_id: String,
     pub prompt_version: String,
     pub draft: FollowupDraft,
-}
-
-/// `token` SSE event payload.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FollowupTokenEvent {
-    pub delta: String,
-}
-
-/// `error` SSE event payload.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FollowupErrorEvent {
-    pub message: String,
 }
 
 /// Shape returned by the `get_followup` Tauri command. Hydrated from the
