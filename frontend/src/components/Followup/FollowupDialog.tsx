@@ -16,7 +16,7 @@
  * Subsequent commits fill in the per-state content.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import {
   Dialog,
@@ -31,7 +31,7 @@ import { FollowupGenerating } from './FollowupGenerating';
 import { FollowupReady } from './FollowupReady';
 
 export function FollowupDialog() {
-  const { isOpen, close, followup, generatingPreview, errorMessage } = useFollowup();
+  const { isOpen, close, followup, generatingPreview, errorMessage, update } = useFollowup();
 
   // Treat "no followup row yet" as the generating state — the row will
   // appear momentarily once the create_pending_followup INSERT lands and
@@ -50,7 +50,35 @@ export function FollowupDialog() {
     setSubject(followup.subject ?? '');
     setRecipients(followup.recipients);
     setBodyMarkdown(followup.bodyMarkdown ?? '');
+    // Reset the dirty flag whenever the persisted source-of-truth changes,
+    // so the next render isn't immediately treated as a user edit.
+    isDirtyRef.current = false;
   }, [followup?.id, followup?.status]);
+
+  // ----- debounced auto-save ---------------------------------------------
+  //
+  // Any change to the local edit buffer flips a dirty flag; ~600ms after
+  // the user stops typing, we push to the Rust update_followup command.
+  // Skipped while in generating/error/sent states or before we have a row.
+  const isDirtyRef = useRef(false);
+
+  useEffect(() => {
+    isDirtyRef.current = true;
+  }, [subject, recipients, bodyMarkdown]);
+
+  useEffect(() => {
+    if (!followup || followup.status !== 'ready') return;
+    if (!isDirtyRef.current) return;
+
+    const handle = window.setTimeout(() => {
+      update({ subject, recipients, bodyMarkdown }).catch((err) => {
+        console.error('[FollowupDialog] auto-save failed', err);
+      });
+      isDirtyRef.current = false;
+    }, 600);
+
+    return () => window.clearTimeout(handle);
+  }, [subject, recipients, bodyMarkdown, followup, update]);
 
   return (
     <Dialog
