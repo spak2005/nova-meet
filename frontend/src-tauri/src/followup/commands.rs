@@ -1,1 +1,62 @@
-//! Tauri command handlers exposed to the frontend. Filled in by A20-A23.
+//! Tauri command handlers exposed to the frontend.
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, State};
+
+use super::generator::{FollowupGenerator, EVT_GENERATING};
+use crate::database::repositories::followup::FollowupRepository;
+use crate::state::AppState;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeneratingPayload {
+    meeting_id: String,
+    followup_id: String,
+}
+
+/// Kick off generation of a follow-up email for `meeting_id`.
+///
+/// Returns the freshly-created `meeting_followups.id` immediately. The
+/// actual proxy round-trip happens on a spawned task; the frontend should
+/// listen for `followup-progress` / `followup-ready` / `followup-error`
+/// events on the same `meetingId` to react to completion.
+///
+/// If a follow-up already exists for this meeting it is replaced
+/// (see `FollowupRepository::create_pending_followup`).
+#[tauri::command]
+pub async fn generate_followup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    meeting_id: String,
+) -> Result<String, String> {
+    let pool = state.db_manager.pool().clone();
+
+    let followup_id = FollowupRepository::create_pending_followup(&pool, &meeting_id)
+        .await
+        .map_err(|e| format!("failed to create pending followup: {e}"))?;
+
+    // Emit synchronously so the dialog can open immediately in the
+    // generating state, before the proxy round-trip starts.
+    let _ = app.emit(
+        EVT_GENERATING,
+        GeneratingPayload {
+            meeting_id: meeting_id.clone(),
+            followup_id: followup_id.clone(),
+        },
+    );
+
+    // Fire-and-forget: errors are persisted to the row + emitted as
+    // followup-error events by the generator itself.
+    let app_clone = app.clone();
+    let meeting_id_clone = meeting_id.clone();
+    tokio::spawn(async move {
+        let generator = FollowupGenerator::new(pool, app_clone);
+        if let Err(e) = generator.generate(&meeting_id_clone).await {
+            log::warn!(
+                "[followup] generate task ended with error for {meeting_id_clone}: {e:#}"
+            );
+        }
+    });
+
+    Ok(followup_id)
+}
