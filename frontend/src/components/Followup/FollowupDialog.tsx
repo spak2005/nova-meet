@@ -27,11 +27,12 @@ import {
 } from '@/components/ui/dialog';
 import { useFollowup } from '@/contexts/FollowupContext';
 import type { FollowupRecipient } from '@/services/followupService';
+import { FollowupError } from './FollowupError';
 import { FollowupGenerating } from './FollowupGenerating';
 import { FollowupReady } from './FollowupReady';
 
 export function FollowupDialog() {
-  const { isOpen, close, followup, generatingPreview, errorMessage, update } = useFollowup();
+  const { isOpen, close, followup, activeMeetingId, generatingPreview, errorMessage, update, generate } = useFollowup();
 
   // Treat "no followup row yet" as the generating state — the row will
   // appear momentarily once the create_pending_followup INSERT lands and
@@ -109,9 +110,16 @@ export function FollowupDialog() {
           />
         )}
         {status === 'error' && (
-          <div className="py-6 text-sm text-muted-foreground">
-            Something went wrong{errorMessage ? `: ${errorMessage}` : '.'}
-          </div>
+          <FollowupError
+            message={errorMessage ?? followup?.errorMessage ?? null}
+            onRetry={() => {
+              if (activeMeetingId) {
+                generate(activeMeetingId).catch((err) => {
+                  console.error('[FollowupDialog] retry failed', err);
+                });
+              }
+            }}
+          />
         )}
         {status === 'sent' && (
           <div className="py-6 text-sm text-muted-foreground">Already sent.</div>
