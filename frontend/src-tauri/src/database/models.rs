@@ -37,6 +37,61 @@ pub struct Transcript {
     pub duration: Option<f64>,
 }
 
+/// Lifecycle of an AI-generated post-meeting follow-up draft.
+///
+/// Stored in the `status` column of `meeting_followups` as a lowercase string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FollowupStatus {
+    Generating,
+    Ready,
+    Error,
+    Sent,
+}
+
+impl FollowupStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            FollowupStatus::Generating => "generating",
+            FollowupStatus::Ready => "ready",
+            FollowupStatus::Error => "error",
+            FollowupStatus::Sent => "sent",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s {
+            "generating" => Some(FollowupStatus::Generating),
+            "ready" => Some(FollowupStatus::Ready),
+            "error" => Some(FollowupStatus::Error),
+            "sent" => Some(FollowupStatus::Sent),
+            _ => None,
+        }
+    }
+}
+
+/// Row representation of `meeting_followups`.
+///
+/// JSON-shaped fields (recipients, action items) are stored as TEXT so we keep
+/// the schema simple. Higher layers (Tauri commands, frontend) deserialise them
+/// into typed structures before exposing them.
+#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
+pub struct MeetingFollowup {
+    pub id: String,
+    pub meeting_id: String,
+    pub status: String,
+    pub subject: Option<String>,
+    pub recipients_json: Option<String>,
+    pub body_markdown: Option<String>,
+    pub action_items_json: Option<String>,
+    pub error_message: Option<String>,
+    pub prompt_version: Option<String>,
+    pub model: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub sent_at: Option<String>,
+}
+
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct TranscriptSetting {
     pub id: String,

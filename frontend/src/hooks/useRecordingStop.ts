@@ -262,6 +262,17 @@ export function useRecordingStop(
           console.log('   Transcripts:', freshTranscripts.length);
           console.log('   folder_path:', folderPath);
 
+          // Notify auto-trigger listeners (vra-agent follow-up generation)
+          // BEFORE navigation so the dialog can open while we route to the
+          // meeting details page.
+          try {
+            window.dispatchEvent(
+              new CustomEvent('meeting-saved', { detail: { meetingId } })
+            );
+          } catch (e) {
+            console.warn('Failed to dispatch meeting-saved event:', e);
+          }
+
           // Mark meeting as saved in IndexedDB (for recovery system)
           await markMeetingAsSaved();
 

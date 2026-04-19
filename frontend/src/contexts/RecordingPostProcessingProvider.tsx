@@ -3,6 +3,7 @@
 import React, { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useRecordingStop } from '@/hooks/useRecordingStop';
+import { useFollowupAutoTrigger } from '@/hooks/useFollowupAutoTrigger';
 
 /**
  * RecordingPostProcessingProvider
@@ -26,6 +27,10 @@ export function RecordingPostProcessingProvider({ children }: { children: React.
   const {
     handleRecordingStop,
   } = useRecordingStop(setIsRecording, setIsRecordingDisabled);
+
+  // Subscribes to the `meeting-saved` window event dispatched by
+  // useRecordingStop and auto-opens the follow-up dialog with a fresh draft.
+  useFollowupAutoTrigger();
 
   useEffect(() => {
     let unlistenFn: (() => void) | undefined;
