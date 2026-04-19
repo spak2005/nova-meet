@@ -1,12 +1,58 @@
+use chrono::Utc;
 use sqlx::SqlitePool;
+use uuid::Uuid;
 
-use crate::database::models::MeetingFollowup;
+use crate::database::models::{FollowupStatus, MeetingFollowup};
 
 /// Repository for the `meeting_followups` table. One follow-up per meeting,
 /// in v0; the meeting_id column has a UNIQUE constraint.
 pub struct FollowupRepository;
 
 impl FollowupRepository {
+    /// Insert a brand-new follow-up row in the `generating` state. Returns
+    /// the row id (uuid v4) so the caller can correlate streaming events.
+    ///
+    /// If a row already exists for this meeting (e.g. user re-recorded over
+    /// the same meeting id), it is replaced atomically; the old draft is
+    /// dropped because v0 has no regeneration UI.
+    pub async fn create_pending_followup(
+        pool: &SqlitePool,
+        meeting_id: &str,
+    ) -> Result<String, sqlx::Error> {
+        let id = Uuid::new_v4().to_string();
+        let now = Utc::now().to_rfc3339();
+
+        sqlx::query(
+            r#"
+            INSERT INTO meeting_followups (
+                id, meeting_id, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(meeting_id) DO UPDATE SET
+                id              = excluded.id,
+                status          = excluded.status,
+                subject         = NULL,
+                recipients_json = NULL,
+                body_markdown   = NULL,
+                action_items_json = NULL,
+                error_message   = NULL,
+                prompt_version  = NULL,
+                model           = NULL,
+                created_at      = excluded.created_at,
+                updated_at      = excluded.updated_at,
+                sent_at         = NULL
+            "#,
+        )
+        .bind(&id)
+        .bind(meeting_id)
+        .bind(FollowupStatus::Generating.as_str())
+        .bind(&now)
+        .bind(&now)
+        .execute(pool)
+        .await?;
+
+        Ok(id)
+    }
+
     /// Convenience: most callers only ever look up the latest follow-up by
     /// meeting id. Lives here so it can be filled in by A5.
     pub async fn get_by_meeting_id(
