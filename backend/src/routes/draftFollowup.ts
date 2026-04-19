@@ -1,13 +1,15 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+import { draftFollowup } from '../llm/openai.js';
+import { PROMPT_VERSION } from '../llm/prompt.js';
+
 /**
  * POST /v1/draft-followup
  *
  * Request body: { meetingId, title, transcript }
- * Response (B14): echoes back a validated payload so we can confirm the
- * shape over the wire. The actual OpenAI call lands in B15 and SSE
- * streaming lands in B16.
+ * Response (B15): non-streaming JSON containing the parsed FollowupDraft.
+ * SSE streaming variant lands in B16.
  */
 
 const DraftFollowupRequest = z.object({
@@ -40,16 +42,24 @@ draftFollowupRouter.post('/', async (c) => {
     );
   }
 
-  return c.json(
-    {
-      status: 'not_implemented',
-      message: 'Validation succeeded; OpenAI call lands in B15.',
-      received: {
-        meetingId: parsed.data.meetingId,
-        title: parsed.data.title,
-        transcriptChars: parsed.data.transcript.length,
+  try {
+    const draft = await draftFollowup({
+      meetingTitle: parsed.data.title,
+      transcript: parsed.data.transcript,
+    });
+    return c.json({
+      meetingId: parsed.data.meetingId,
+      promptVersion: PROMPT_VERSION,
+      draft,
+    });
+  } catch (err) {
+    console.error('[draft-followup] OpenAI call failed', err);
+    return c.json(
+      {
+        error: 'llm_failed',
+        message: err instanceof Error ? err.message : 'unknown error',
       },
-    },
-    501,
-  );
+      502,
+    );
+  }
 });
