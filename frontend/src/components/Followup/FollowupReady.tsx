@@ -18,6 +18,9 @@
  * the body so the user can glance at them while editing.
  */
 
+import { Copy } from 'lucide-react';
+import { toast } from 'sonner';
+
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -44,11 +47,22 @@ export function FollowupReady({
         <Label htmlFor="followup-subject" className="text-xs uppercase tracking-wide">
           Subject
         </Label>
-        <Input
-          id="followup-subject"
-          value={subject}
-          onChange={(e) => onSubjectChange(e.target.value)}
-        />
+        <div className="relative">
+          <Input
+            id="followup-subject"
+            value={subject}
+            onChange={(e) => onSubjectChange(e.target.value)}
+            className="pr-9"
+          />
+          <button
+            type="button"
+            aria-label="Copy subject"
+            onClick={() => copyToClipboard(subject, 'Subject copied')}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -82,4 +96,16 @@ export function FollowupReady({
       )}
     </div>
   );
+}
+
+/** Per-field copy helper. Does NOT change the followup status — the user
+ *  is just lifting text out of the draft, not declaring it sent. */
+async function copyToClipboard(text: string, successMessage: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(successMessage);
+  } catch (err) {
+    console.error('[FollowupReady] copy failed', err);
+    toast.error('Could not copy to clipboard');
+  }
 }
