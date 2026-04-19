@@ -2,13 +2,14 @@
 
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use async_stream::try_stream;
 use futures_util::{Stream, StreamExt};
 use reqwest::Client;
 use serde::Serialize;
 
 use super::config::{DRAFT_FOLLOWUP_PATH, PROXY_BASE_URL};
+use super::types::{FollowupDoneEvent, FollowupErrorEvent, FollowupTokenEvent};
 
 /// Thin wrapper around a configured `reqwest::Client` pointed at the
 /// vra-agent proxy. Stateless — safe to construct per call, but the
@@ -132,11 +133,54 @@ pub struct DraftFollowupRequest {
 
 /// One fully-formed Server-Sent Event after parsing. The `event` name is what
 /// the proxy emits (`token`, `done`, `error`); `data` is the raw JSON string
-/// that the typed-event layer (A14) deserialises.
+/// that the typed-event layer below deserialises.
 #[derive(Debug, Clone)]
 pub struct RawSseEvent {
     pub event: String,
     pub data: String,
+}
+
+/// Typed view of one SSE event from the proxy.
+///
+/// Anything the proxy emits that is not one of the documented event names is
+/// surfaced as `Unknown` so the generator (A17) can log + ignore it without
+/// blowing up the stream.
+#[derive(Debug, Clone)]
+pub enum FollowupEvent {
+    Token(FollowupTokenEvent),
+    Done(FollowupDoneEvent),
+    Error(FollowupErrorEvent),
+    Unknown { event: String, data: String },
+}
+
+impl RawSseEvent {
+    /// Decode a raw SSE event into its typed variant by inspecting the event
+    /// name and parsing `data` as JSON. Returns an error if the JSON shape
+    /// for a *known* event name does not match.
+    pub fn into_followup_event(self) -> Result<FollowupEvent> {
+        match self.event.as_str() {
+            "token" => {
+                let parsed: FollowupTokenEvent = serde_json::from_str(&self.data)
+                    .with_context(|| format!("invalid token event payload: {}", self.data))?;
+                Ok(FollowupEvent::Token(parsed))
+            }
+            "done" => {
+                let parsed: FollowupDoneEvent = serde_json::from_str(&self.data)
+                    .with_context(|| format!("invalid done event payload: {}", self.data))?;
+                Ok(FollowupEvent::Done(parsed))
+            }
+            "error" => {
+                let parsed: FollowupErrorEvent = serde_json::from_str(&self.data)
+                    .with_context(|| format!("invalid error event payload: {}", self.data))?;
+                Ok(FollowupEvent::Error(parsed))
+            }
+            "" => Err(anyhow!("SSE event with empty name; data: {}", self.data)),
+            _ => Ok(FollowupEvent::Unknown {
+                event: self.event,
+                data: self.data,
+            }),
+        }
+    }
 }
 
 #[derive(Default)]
