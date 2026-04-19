@@ -13,6 +13,8 @@
 import { Mail } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { openUrl } from '@tauri-apps/plugin-opener';
+
 import { Button } from '@/components/ui/button';
 import type { FollowupRecipient } from '@/services/followupService';
 
@@ -27,12 +29,14 @@ export function FollowupActions({
   recipients,
   bodyMarkdown,
 }: FollowupActionsProps) {
-  const handleOpenInMail = () => {
+  const handleOpenInMail = async () => {
     try {
       const url = buildMailtoUrl({ subject, recipients, bodyMarkdown });
-      // window.location works inside the Tauri webview and lets the OS
-      // pick the user's default mail handler.
-      window.location.href = url;
+      // tauri-plugin-opener forwards the URL to the OS, which dispatches it
+      // to the default mail handler. Plain `window.location.href = mailto:...`
+      // doesn't work inside the Tauri webview because the webview treats it
+      // as an in-frame navigation rather than an external URL.
+      await openUrl(url);
     } catch (err) {
       console.error('[FollowupActions] open in mail failed', err);
       toast.error('Could not open mail app');
