@@ -1,15 +1,20 @@
 import { Hono } from 'hono';
+import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 
-import { draftFollowup } from '../llm/openai.js';
+import { streamFollowup } from '../llm/openai.js';
 import { PROMPT_VERSION } from '../llm/prompt.js';
 
 /**
  * POST /v1/draft-followup
  *
  * Request body: { meetingId, title, transcript }
- * Response (B15): non-streaming JSON containing the parsed FollowupDraft.
- * SSE streaming variant lands in B16.
+ * Response: Server-Sent Events stream.
+ *   - event: token   data: { "delta": "..." }     (zero or more)
+ *   - event: done    data: { "meetingId", "promptVersion", "draft": {...} }
+ *   - event: error   data: { "message": "..." }   (on failure)
+ *
+ * Validation errors still return synchronous JSON 400s before the stream opens.
  */
 
 const DraftFollowupRequest = z.object({
@@ -42,24 +47,39 @@ draftFollowupRouter.post('/', async (c) => {
     );
   }
 
-  try {
-    const draft = await draftFollowup({
-      meetingTitle: parsed.data.title,
-      transcript: parsed.data.transcript,
-    });
-    return c.json({
-      meetingId: parsed.data.meetingId,
-      promptVersion: PROMPT_VERSION,
-      draft,
-    });
-  } catch (err) {
-    console.error('[draft-followup] OpenAI call failed', err);
-    return c.json(
-      {
-        error: 'llm_failed',
-        message: err instanceof Error ? err.message : 'unknown error',
-      },
-      502,
-    );
-  }
+  return streamSSE(c, async (stream) => {
+    try {
+      const gen = streamFollowup({
+        meetingTitle: parsed.data.title,
+        transcript: parsed.data.transcript,
+      });
+
+      while (true) {
+        const next = await gen.next();
+        if (next.done) {
+          await stream.writeSSE({
+            event: 'done',
+            data: JSON.stringify({
+              meetingId: parsed.data.meetingId,
+              promptVersion: PROMPT_VERSION,
+              draft: next.value,
+            }),
+          });
+          return;
+        }
+        await stream.writeSSE({
+          event: 'token',
+          data: JSON.stringify(next.value),
+        });
+      }
+    } catch (err) {
+      console.error('[draft-followup] streaming failed', err);
+      await stream.writeSSE({
+        event: 'error',
+        data: JSON.stringify({
+          message: err instanceof Error ? err.message : 'unknown error',
+        }),
+      });
+    }
+  });
 });

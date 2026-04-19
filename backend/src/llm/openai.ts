@@ -31,7 +31,8 @@ export interface DraftFollowupArgs {
 
 /**
  * Non-streaming, blocking call. Returns the parsed FollowupDraft.
- * Streaming variant arrives in B16.
+ * Kept around for tests and as a fallback; the production route uses
+ * streamFollowup below for time-to-first-token.
  */
 export async function draftFollowup(args: DraftFollowupArgs): Promise<FollowupDraft> {
   const openai = getOpenAIClient();
@@ -66,5 +67,54 @@ export async function draftFollowup(args: DraftFollowupArgs): Promise<FollowupDr
   // is required to emit conforming JSON. We cast rather than re-validating to
   // keep the hot path small. If the contract ever drifts, the desktop client
   // will surface the deserialisation error.
+  return parsed as FollowupDraft;
+}
+
+/**
+ * Streaming variant. Yields partial-content deltas as they arrive from
+ * OpenAI, then returns the fully parsed FollowupDraft once the stream
+ * completes. Callers can forward each delta to clients (e.g. via SSE) so
+ * the UI can show progress, then deliver the final structured draft.
+ */
+export async function* streamFollowup(
+  args: DraftFollowupArgs,
+): AsyncGenerator<{ delta: string }, FollowupDraft, void> {
+  const openai = getOpenAIClient();
+
+  const stream = await openai.chat.completions.create({
+    model: FOLLOWUP_MODEL,
+    stream: true,
+    messages: [
+      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'user', content: buildUserMessage(args) },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: FOLLOWUP_DRAFT_JSON_SCHEMA,
+    },
+  });
+
+  let accumulated = '';
+  for await (const chunk of stream) {
+    const delta = chunk.choices[0]?.delta?.content ?? '';
+    if (delta) {
+      accumulated += delta;
+      yield { delta };
+    }
+  }
+
+  if (!accumulated) {
+    throw new Error('OpenAI streaming completion produced no content');
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(accumulated);
+  } catch (e) {
+    throw new Error(
+      `OpenAI streaming completion ended with non-JSON content: ${String(e)}`,
+    );
+  }
+
   return parsed as FollowupDraft;
 }
