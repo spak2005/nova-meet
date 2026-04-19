@@ -112,11 +112,9 @@ export function FollowupDialog() {
           <>
             <FollowupReady
               subject={subject}
-              recipients={recipients}
               bodyMarkdown={bodyMarkdown}
               actionItems={followup.actionItems}
               onSubjectChange={setSubject}
-              onRecipientsChange={setRecipients}
               onBodyChange={setBodyMarkdown}
             />
             <FollowupActions

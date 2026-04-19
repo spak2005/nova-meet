@@ -3,15 +3,16 @@
 /**
  * FollowupReady
  *
- * Ready-state body for the FollowupDialog. Renders the draft as three
+ * Ready-state body for the FollowupDialog. Renders the draft as two
  * editable fields:
  *
- *   - Recipients   (comma-separated "Name <email>" pairs)
  *   - Subject
  *   - Body         (markdown, plaintext editing for v0)
  *
- * For A40 this is purely local state — the parent owns the values and is
- * responsible for persistence. Debounced auto-save lands in A41.
+ * Recipients are NOT shown in the UI — the model still drafts them and
+ * they're persisted to the DB with the rest of the draft, but the v0
+ * UX is a simple subject + body surface that the user copies and pastes
+ * into their existing mail thread.
  *
  * Action items are not editable for v0; they're surfaced read-only beneath
  * the body so the user can glance at them while editing.
@@ -20,49 +21,25 @@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import type {
-  FollowupActionItem,
-  FollowupRecipient,
-} from '@/services/followupService';
+import type { FollowupActionItem } from '@/services/followupService';
 
 interface FollowupReadyProps {
   subject: string;
-  recipients: FollowupRecipient[];
   bodyMarkdown: string;
   actionItems: FollowupActionItem[];
   onSubjectChange: (subject: string) => void;
-  onRecipientsChange: (recipients: FollowupRecipient[]) => void;
   onBodyChange: (body: string) => void;
 }
 
 export function FollowupReady({
   subject,
-  recipients,
   bodyMarkdown,
   actionItems,
   onSubjectChange,
-  onRecipientsChange,
   onBodyChange,
 }: FollowupReadyProps) {
-  const recipientsString = recipientsToString(recipients);
-
   return (
     <div className="flex flex-col gap-4 py-2">
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="followup-recipients" className="text-xs uppercase tracking-wide">
-          To
-        </Label>
-        <Input
-          id="followup-recipients"
-          value={recipientsString}
-          placeholder="Alice <alice@example.com>, Bob"
-          onChange={(e) => onRecipientsChange(parseRecipients(e.target.value))}
-        />
-        <p className="text-[11px] text-muted-foreground">
-          Names without an email are kept — you can fill those in before sending.
-        </p>
-      </div>
-
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="followup-subject" className="text-xs uppercase tracking-wide">
           Subject
@@ -105,38 +82,4 @@ export function FollowupReady({
       )}
     </div>
   );
-}
-
-// ---------- recipient (de)serialization ---------------------------------
-
-function recipientsToString(recipients: FollowupRecipient[]): string {
-  return recipients
-    .map((r) => (r.email ? `${r.name} <${r.email}>` : r.name))
-    .join(', ');
-}
-
-/**
- * Parse a comma-separated list of "Name <email>" entries. Lenient: bare
- * emails become `{ name: email-prefix, email }`, bare names become
- * `{ name, email: null }`. Empty entries are dropped.
- */
-function parseRecipients(input: string): FollowupRecipient[] {
-  return input
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => {
-      const angleMatch = part.match(/^(.*?)<\s*([^>\s]+)\s*>$/);
-      if (angleMatch) {
-        return {
-          name: angleMatch[1].trim() || angleMatch[2],
-          email: angleMatch[2],
-        };
-      }
-      if (part.includes('@')) {
-        const local = part.split('@')[0];
-        return { name: local, email: part };
-      }
-      return { name: part, email: null };
-    });
 }
