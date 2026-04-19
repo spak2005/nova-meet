@@ -53,13 +53,19 @@ impl FollowupRepository {
         Ok(id)
     }
 
-    /// Convenience: most callers only ever look up the latest follow-up by
-    /// meeting id. Lives here so it can be filled in by A5.
+    /// Look up the (single) follow-up for a meeting. Returns `None` if no
+    /// generation has ever been started for it.
     pub async fn get_by_meeting_id(
-        _pool: &SqlitePool,
-        _meeting_id: &str,
+        pool: &SqlitePool,
+        meeting_id: &str,
     ) -> Result<Option<MeetingFollowup>, sqlx::Error> {
-        // Implemented in A5.
-        unimplemented!("FollowupRepository::get_by_meeting_id lands in A5");
+        let row = sqlx::query_as::<_, MeetingFollowup>(
+            "SELECT * FROM meeting_followups WHERE meeting_id = ?",
+        )
+        .bind(meeting_id)
+        .fetch_optional(pool)
+        .await?;
+
+        Ok(row)
     }
 }
