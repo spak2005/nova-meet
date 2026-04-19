@@ -8,12 +8,13 @@
  * reopened manually for any past meeting.
  *
  * Renders one of three states based on `followup.status`:
- *   - generating   spinner + rotating phase messages (A38)
- *   - ready        editable subject / recipients / body (A40)
- *   - error        message + retry button (A42)
+ *   - generating   spinner + rotating phase messages
+ *   - ready        editable subject + body, per-field copy buttons
+ *   - error        message + retry button
  *
- * A36 is just the shell wired to FollowupContext.isOpen + a title.
- * Subsequent commits fill in the per-state content.
+ * The dialog never auto-closes — the user always dismisses it themselves.
+ * Status is never flipped to `sent` from the UI; copying or opening in
+ * mail leaves the draft untouched so the user can return to it.
  */
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -134,9 +135,6 @@ export function FollowupDialog() {
               }
             }}
           />
-        )}
-        {status === 'sent' && (
-          <div className="py-6 text-sm text-muted-foreground">Already sent.</div>
         )}
       </DialogContent>
     </Dialog>
