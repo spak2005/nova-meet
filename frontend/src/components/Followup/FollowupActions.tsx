@@ -3,16 +3,14 @@
 /**
  * FollowupActions
  *
- * Bottom-of-dialog action row for the ready state. v0 ways to send:
+ * Bottom-of-dialog action row for the ready state. v0 actions:
  *
- *   - Copy            puts subject + recipient list + body on the clipboard
  *   - Open in Mail    builds a `mailto:` URL and hands it to the OS handler
  *
- * Each action also flips the follow-up to `sent` (via `onSent`) since
- * either path implies the user is taking it from here.
+ * Per-field copying lives in FollowupReady (next to each input), not here.
  */
 
-import { Copy, Mail } from 'lucide-react';
+import { Mail } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -31,19 +29,6 @@ export function FollowupActions({
   bodyMarkdown,
   onSent,
 }: FollowupActionsProps) {
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(
-        buildClipboardText({ subject, recipients, bodyMarkdown }),
-      );
-      toast.success('Follow-up copied to clipboard');
-      onSent();
-    } catch (err) {
-      console.error('[FollowupActions] copy failed', err);
-      toast.error('Could not copy to clipboard');
-    }
-  };
-
   const handleOpenInMail = () => {
     try {
       const url = buildMailtoUrl({ subject, recipients, bodyMarkdown });
@@ -59,10 +44,6 @@ export function FollowupActions({
 
   return (
     <div className="flex items-center justify-end gap-2">
-      <Button variant="outline" size="sm" onClick={handleCopy}>
-        <Copy className="mr-1.5 h-3.5 w-3.5" />
-        Copy
-      </Button>
       <Button size="sm" onClick={handleOpenInMail}>
         <Mail className="mr-1.5 h-3.5 w-3.5" />
         Open in Mail
