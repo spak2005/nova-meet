@@ -1,0 +1,85 @@
+/**
+ * Follow-up Service
+ *
+ * Thin 1:1 wrapper around the Tauri commands defined in
+ * `frontend/src-tauri/src/followup/commands.rs`. Keeps invoke() argument
+ * names + return shapes typed and out of UI components.
+ *
+ * Event listeners land in A30 (in this same file).
+ */
+
+import { invoke } from '@tauri-apps/api/core';
+
+export interface FollowupRecipient {
+  name: string;
+  email: string | null;
+}
+
+export interface FollowupActionItem {
+  owner: string | null;
+  task: string;
+  due: string | null;
+}
+
+export type FollowupStatus = 'generating' | 'ready' | 'error' | 'sent';
+
+export interface FollowupView {
+  id: string;
+  meetingId: string;
+  status: FollowupStatus;
+  subject: string | null;
+  recipients: FollowupRecipient[];
+  bodyMarkdown: string | null;
+  actionItems: FollowupActionItem[];
+  errorMessage: string | null;
+  promptVersion: string | null;
+  model: string | null;
+  createdAt: string;
+  updatedAt: string;
+  sentAt: string | null;
+}
+
+class FollowupService {
+  /**
+   * Kick off generation for a meeting. Returns the new (or replaced)
+   * `meeting_followups.id` immediately. Subscribe to the events below to
+   * react to progress / completion / failure.
+   */
+  async generate(meetingId: string): Promise<string> {
+    return invoke<string>('generate_followup', { meetingId });
+  }
+
+  /**
+   * Look up the current follow-up for a meeting. `null` if no generation
+   * has ever been started for it.
+   */
+  async get(meetingId: string): Promise<FollowupView | null> {
+    return invoke<FollowupView | null>('get_followup', { meetingId });
+  }
+
+  /**
+   * Persist user edits. Should be called debounced from the dialog (~500ms).
+   */
+  async update(args: {
+    followupId: string;
+    subject: string;
+    recipients: FollowupRecipient[];
+    bodyMarkdown: string;
+  }): Promise<boolean> {
+    return invoke<boolean>('update_followup', {
+      followupId: args.followupId,
+      subject: args.subject,
+      recipients: args.recipients,
+      bodyMarkdown: args.bodyMarkdown,
+    });
+  }
+
+  /**
+   * Flip the follow-up to `sent`. Idempotent.
+   */
+  async markSent(followupId: string): Promise<boolean> {
+    return invoke<boolean>('mark_followup_sent', { followupId });
+  }
+}
+
+export const followupService = new FollowupService();
