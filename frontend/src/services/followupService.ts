@@ -9,6 +9,7 @@
  */
 
 import { invoke } from '@tauri-apps/api/core';
+import { listen, UnlistenFn } from '@tauri-apps/api/event';
 
 export interface FollowupRecipient {
   name: string;
@@ -80,6 +81,66 @@ class FollowupService {
   async markSent(followupId: string): Promise<boolean> {
     return invoke<boolean>('mark_followup_sent', { followupId });
   }
+
+  // ----- event listeners -------------------------------------------------
+  //
+  // Event names mirror the constants in `followup/generator.rs`. Each
+  // listener returns an unlisten fn the caller MUST invoke on cleanup
+  // (typically inside a useEffect's return).
+
+  async onGenerating(
+    callback: (payload: FollowupGeneratingEvent) => void,
+  ): Promise<UnlistenFn> {
+    return listen<FollowupGeneratingEvent>('followup-generating', (event) => {
+      callback(event.payload);
+    });
+  }
+
+  async onProgress(
+    callback: (payload: FollowupProgressEvent) => void,
+  ): Promise<UnlistenFn> {
+    return listen<FollowupProgressEvent>('followup-progress', (event) => {
+      callback(event.payload);
+    });
+  }
+
+  async onReady(
+    callback: (payload: FollowupReadyEvent) => void,
+  ): Promise<UnlistenFn> {
+    return listen<FollowupReadyEvent>('followup-ready', (event) => {
+      callback(event.payload);
+    });
+  }
+
+  async onError(
+    callback: (payload: FollowupErrorEvent) => void,
+  ): Promise<UnlistenFn> {
+    return listen<FollowupErrorEvent>('followup-error', (event) => {
+      callback(event.payload);
+    });
+  }
+}
+
+export interface FollowupGeneratingEvent {
+  meetingId: string;
+  followupId: string;
+}
+
+export interface FollowupProgressEvent {
+  meetingId: string;
+  followupId: string;
+  delta: string;
+}
+
+export interface FollowupReadyEvent {
+  meetingId: string;
+  followupId: string;
+}
+
+export interface FollowupErrorEvent {
+  meetingId: string;
+  followupId: string;
+  message: string;
 }
 
 export const followupService = new FollowupService();
