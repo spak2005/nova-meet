@@ -4,9 +4,9 @@ Stateless OpenAI proxy that drafts post-meeting follow-up emails for the
 vra-agent desktop app. Lives in the same monorepo as the desktop app
 (`frontend/`), but is deployed independently to Railway.
 
-The desktop app calls a single endpoint here and streams back a structured
-follow-up draft (subject, recipients, body, action items). No persistence,
-no auth, no rate limiting in v0 — those land later.
+The desktop app calls a single endpoint here and gets back a structured
+follow-up draft (subject, recipients, body, action items) once the model
+finishes. No persistence, no auth, no rate limiting in v0 — those land later.
 
 ## Layout
 
@@ -19,12 +19,12 @@ meetily/                     <- repo root
     └── src/
         ├── server.ts        <- Hono app + serve()
         ├── config.ts        <- env validation
-        ├── llm/
-        │   ├── openai.ts    <- model constant + draft/stream functions
-        │   ├── prompt.ts    <- system prompt + PROMPT_VERSION
-        │   └── schema.ts    <- FollowupDraft type + JSON Schema
-        └── routes/
-            └── draftFollowup.ts  <- POST /v1/draft-followup (SSE)
+    ├── llm/
+    │   ├── openai.ts    <- model constant + draftFollowup()
+    │   ├── prompt.ts    <- system prompt + PROMPT_VERSION
+    │   └── schema.ts    <- FollowupDraft type + JSON Schema
+    └── routes/
+        └── draftFollowup.ts  <- POST /v1/draft-followup (JSON)
 ```
 
 ## Local development
@@ -43,10 +43,10 @@ curl http://localhost:8787/health
 # {"ok":true}
 ```
 
-End-to-end SSE test:
+End-to-end test:
 
 ```bash
-curl -N -X POST http://localhost:8787/v1/draft-followup \
+curl -X POST http://localhost:8787/v1/draft-followup \
   -H 'content-type: application/json' \
   -d '{
     "meetingId": "test-1",
@@ -55,8 +55,8 @@ curl -N -X POST http://localhost:8787/v1/draft-followup \
   }'
 ```
 
-You should see a stream of `event: token` lines followed by a single
-`event: done` line containing the parsed `{ subject, recipients, body_markdown, action_items }`.
+You should see a single JSON response containing
+`{ meetingId, promptVersion, draft: { subject, recipients, body_markdown, action_items } }`.
 
 ## API
 
@@ -76,13 +76,13 @@ Request body:
 }
 ```
 
-Response: `text/event-stream`
+Response: `application/json`
 
-| Event   | Data                                                   | Meaning                                |
-| ------- | ------------------------------------------------------ | -------------------------------------- |
-| `token` | `{ "delta": "..." }`                                   | Incremental JSON tokens from the model |
-| `done`  | `{ "meetingId", "promptVersion", "draft": {...} }`     | Final parsed FollowupDraft             |
-| `error` | `{ "message": "..." }`                                 | LLM call failed mid-stream             |
+| Status | Body                                                                         |
+| ------ | ---------------------------------------------------------------------------- |
+| `200`  | `{ "meetingId", "promptVersion", "draft": {...} }`                           |
+| `400`  | `{ "error": "invalid_request", "issues": [{ "path", "message" }] }`          |
+| `502`  | `{ "error": "llm_failed", "message": "..." }` (OpenAI call failed)           |
 
 `draft` shape:
 
@@ -94,8 +94,6 @@ Response: `text/event-stream`
   action_items: { owner: string | null; task: string; due: string | null }[];
 }
 ```
-
-Validation errors return a synchronous `400` JSON before the stream opens.
 
 ## Deployment (Railway)
 
