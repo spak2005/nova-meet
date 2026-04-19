@@ -3,13 +3,51 @@
 
 use anyhow::{anyhow, Context, Result};
 use futures_util::StreamExt;
+use serde::Serialize;
 use sqlx::SqlitePool;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
 use super::client::{DraftFollowupRequest, FollowupEvent, ProxyLlmClient};
 use super::config::{FOLLOWUP_MODEL, MAX_TRANSCRIPT_CHARS, PROMPT_VERSION};
 use super::types::FollowupDoneEvent;
 use crate::database::repositories::followup::FollowupRepository;
+
+/// Tauri event names. Kept as constants so frontend services can mirror them
+/// without typo risk. Listed centrally here for easy grep.
+pub const EVT_GENERATING: &str = "followup-generating";
+pub const EVT_PROGRESS: &str = "followup-progress";
+pub const EVT_READY: &str = "followup-ready";
+pub const EVT_ERROR: &str = "followup-error";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeneratingPayload<'a> {
+    meeting_id: &'a str,
+    followup_id: &'a str,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProgressPayload<'a> {
+    meeting_id: &'a str,
+    followup_id: &'a str,
+    delta: &'a str,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadyPayload<'a> {
+    meeting_id: &'a str,
+    followup_id: &'a str,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ErrorPayload<'a> {
+    meeting_id: &'a str,
+    followup_id: &'a str,
+    message: &'a str,
+}
 
 /// Per-meeting follow-up generation orchestrator. Construct one per app
 /// instance and reuse — the `ProxyLlmClient` inside maintains a connection
@@ -39,6 +77,51 @@ impl FollowupGenerator {
 
     pub fn app(&self) -> &AppHandle {
         &self.app
+    }
+
+    /// Emit `followup-generating`. Called by the Tauri command immediately
+    /// after inserting the pending row, so the UI can open the dialog in
+    /// the loading state before the proxy round-trip even starts.
+    pub fn emit_generating(&self, meeting_id: &str, followup_id: &str) {
+        let _ = self.app.emit(
+            EVT_GENERATING,
+            GeneratingPayload {
+                meeting_id,
+                followup_id,
+            },
+        );
+    }
+
+    fn emit_progress(&self, meeting_id: &str, followup_id: &str, delta: &str) {
+        let _ = self.app.emit(
+            EVT_PROGRESS,
+            ProgressPayload {
+                meeting_id,
+                followup_id,
+                delta,
+            },
+        );
+    }
+
+    fn emit_ready(&self, meeting_id: &str, followup_id: &str) {
+        let _ = self.app.emit(
+            EVT_READY,
+            ReadyPayload {
+                meeting_id,
+                followup_id,
+            },
+        );
+    }
+
+    fn emit_error(&self, meeting_id: &str, followup_id: &str, message: &str) {
+        let _ = self.app.emit(
+            EVT_ERROR,
+            ErrorPayload {
+                meeting_id,
+                followup_id,
+                message,
+            },
+        );
     }
 
     /// Run a full generation cycle for one meeting.
@@ -84,6 +167,7 @@ impl FollowupGenerator {
                 {
                     log::error!("[followup] failed to persist ready row {followup_id}: {e:#}");
                 }
+                self.emit_ready(meeting_id, &followup_id);
             }
             Err(e) => {
                 log::warn!("[followup] generation failed for {meeting_id}: {e:#}");
@@ -95,6 +179,7 @@ impl FollowupGenerator {
                         "[followup] failed to persist error row {followup_id}: {persist_err:#}"
                     );
                 }
+                self.emit_error(meeting_id, &followup_id, &msg);
             }
         }
 
@@ -107,7 +192,7 @@ impl FollowupGenerator {
     async fn run_generation(
         &self,
         meeting_id: &str,
-        _followup_id: &str,
+        followup_id: &str,
     ) -> Result<FollowupDoneEvent> {
         let (title, transcript) = self.load_meeting_for_proxy(meeting_id).await?;
 
@@ -127,9 +212,8 @@ impl FollowupGenerator {
         while let Some(raw) = stream.next().await {
             let raw = raw.context("reading proxy stream")?;
             match raw.into_followup_event()? {
-                FollowupEvent::Token(_) => {
-                    // Tokens are ignored at the persistence layer; A19 wires
-                    // them up to a Tauri event for the dialog to render.
+                FollowupEvent::Token(tok) => {
+                    self.emit_progress(meeting_id, followup_id, &tok.delta);
                 }
                 FollowupEvent::Done(done) => return Ok(done),
                 FollowupEvent::Error(err) => {
