@@ -96,14 +96,6 @@ class FollowupService {
     });
   }
 
-  async onProgress(
-    callback: (payload: FollowupProgressEvent) => void,
-  ): Promise<UnlistenFn> {
-    return listen<FollowupProgressEvent>('followup-progress', (event) => {
-      callback(event.payload);
-    });
-  }
-
   async onReady(
     callback: (payload: FollowupReadyEvent) => void,
   ): Promise<UnlistenFn> {
@@ -124,12 +116,6 @@ class FollowupService {
 export interface FollowupGeneratingEvent {
   meetingId: string;
   followupId: string;
-}
-
-export interface FollowupProgressEvent {
-  meetingId: string;
-  followupId: string;
-  delta: string;
 }
 
 export interface FollowupReadyEvent {

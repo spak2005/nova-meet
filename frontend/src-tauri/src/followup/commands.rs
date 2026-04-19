@@ -56,8 +56,8 @@ struct GeneratingPayload {
 ///
 /// Returns the freshly-created `meeting_followups.id` immediately. The
 /// actual proxy round-trip happens on a spawned task; the frontend should
-/// listen for `followup-progress` / `followup-ready` / `followup-error`
-/// events on the same `meetingId` to react to completion.
+/// listen for `followup-ready` / `followup-error` events on the same
+/// `meetingId` to react to completion.
 ///
 /// If a follow-up already exists for this meeting it is replaced
 /// (see `FollowupRepository::create_pending_followup`).
