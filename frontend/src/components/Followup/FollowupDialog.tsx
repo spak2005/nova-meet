@@ -26,9 +26,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useFollowup } from '@/contexts/FollowupContext';
+import { FollowupGenerating } from './FollowupGenerating';
 
 export function FollowupDialog() {
-  const { isOpen, close, followup, generatingPreview, errorMessage } = useFollowup();
+  const { isOpen, close, followup, errorMessage } = useFollowup();
 
   // Treat "no followup row yet" as the generating state — the row will
   // appear momentarily once the create_pending_followup INSERT lands and
@@ -51,21 +52,20 @@ export function FollowupDialog() {
           </DialogDescription>
         </DialogHeader>
 
-        {/* Per-state body lands in A38 (generating), A40 (ready), A42 (error).
-            For A36 we render a placeholder so the shell is visibly wired up. */}
-        <div className="py-6 text-sm text-muted-foreground">
-          {status === 'generating' && <span>Drafting your follow-up…</span>}
-          {status === 'ready' && <span>Draft ready (UI lands in A40).</span>}
-          {status === 'error' && (
-            <span>Something went wrong{errorMessage ? `: ${errorMessage}` : '.'}</span>
-          )}
-          {status === 'sent' && <span>Already sent.</span>}
-          {generatingPreview && (
-            <pre className="mt-3 max-h-32 overflow-auto whitespace-pre-wrap text-[11px] text-muted-foreground/70">
-              {generatingPreview}
-            </pre>
-          )}
-        </div>
+        {status === 'generating' && <FollowupGenerating />}
+        {status === 'ready' && (
+          <div className="py-6 text-sm text-muted-foreground">
+            Draft ready (UI lands in A40).
+          </div>
+        )}
+        {status === 'error' && (
+          <div className="py-6 text-sm text-muted-foreground">
+            Something went wrong{errorMessage ? `: ${errorMessage}` : '.'}
+          </div>
+        )}
+        {status === 'sent' && (
+          <div className="py-6 text-sm text-muted-foreground">Already sent.</div>
+        )}
       </DialogContent>
     </Dialog>
   );
