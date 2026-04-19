@@ -1,0 +1,16 @@
+{
+  "name": "vra-agent-backend",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Stateless OpenAI proxy that drafts post-meeting follow-up emails for the vra-agent desktop app.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "echo \"dev script wired up in B3\" && exit 1",
+    "build": "echo \"build script wired up in B3\" && exit 1",
+    "start": "echo \"start script wired up in B3\" && exit 1"
+  }
+}
