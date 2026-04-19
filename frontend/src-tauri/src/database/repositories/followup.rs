@@ -98,6 +98,34 @@ impl FollowupRepository {
         Ok(result.rows_affected() > 0)
     }
 
+    /// Mark a follow-up as failed. Used when the proxy or OpenAI itself
+    /// errors out. The user gets a "Try again" affordance based on this row.
+    pub async fn update_followup_error(
+        pool: &SqlitePool,
+        id: &str,
+        error_message: &str,
+    ) -> Result<bool, sqlx::Error> {
+        let now = Utc::now().to_rfc3339();
+
+        let result = sqlx::query(
+            r#"
+            UPDATE meeting_followups SET
+                status        = ?,
+                error_message = ?,
+                updated_at    = ?
+            WHERE id = ?
+            "#,
+        )
+        .bind(FollowupStatus::Error.as_str())
+        .bind(error_message)
+        .bind(&now)
+        .bind(id)
+        .execute(pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
     /// Look up the (single) follow-up for a meeting. Returns `None` if no
     /// generation has ever been started for it.
     pub async fn get_by_meeting_id(
