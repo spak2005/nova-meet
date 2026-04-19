@@ -27,12 +27,23 @@ import {
 } from '@/components/ui/dialog';
 import { useFollowup } from '@/contexts/FollowupContext';
 import type { FollowupRecipient } from '@/services/followupService';
+import { FollowupActions } from './FollowupActions';
 import { FollowupError } from './FollowupError';
 import { FollowupGenerating } from './FollowupGenerating';
 import { FollowupReady } from './FollowupReady';
 
 export function FollowupDialog() {
-  const { isOpen, close, followup, activeMeetingId, generatingPreview, errorMessage, update, generate } = useFollowup();
+  const {
+    isOpen,
+    close,
+    followup,
+    activeMeetingId,
+    generatingPreview,
+    errorMessage,
+    update,
+    generate,
+    markSent,
+  } = useFollowup();
 
   // Treat "no followup row yet" as the generating state — the row will
   // appear momentarily once the create_pending_followup INSERT lands and
@@ -99,15 +110,27 @@ export function FollowupDialog() {
 
         {status === 'generating' && <FollowupGenerating preview={generatingPreview} />}
         {status === 'ready' && followup && (
-          <FollowupReady
-            subject={subject}
-            recipients={recipients}
-            bodyMarkdown={bodyMarkdown}
-            actionItems={followup.actionItems}
-            onSubjectChange={setSubject}
-            onRecipientsChange={setRecipients}
-            onBodyChange={setBodyMarkdown}
-          />
+          <>
+            <FollowupReady
+              subject={subject}
+              recipients={recipients}
+              bodyMarkdown={bodyMarkdown}
+              actionItems={followup.actionItems}
+              onSubjectChange={setSubject}
+              onRecipientsChange={setRecipients}
+              onBodyChange={setBodyMarkdown}
+            />
+            <FollowupActions
+              subject={subject}
+              recipients={recipients}
+              bodyMarkdown={bodyMarkdown}
+              onSent={() => {
+                markSent().catch((err) => {
+                  console.error('[FollowupDialog] markSent failed', err);
+                });
+              }}
+            />
+          </>
         )}
         {status === 'error' && (
           <FollowupError
