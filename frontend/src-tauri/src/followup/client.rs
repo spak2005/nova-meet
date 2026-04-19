@@ -2,9 +2,13 @@
 
 use std::time::Duration;
 
+use anyhow::{Context, Result};
+use async_stream::try_stream;
+use futures_util::{Stream, StreamExt};
 use reqwest::Client;
+use serde::Serialize;
 
-use super::config::PROXY_BASE_URL;
+use super::config::{DRAFT_FOLLOWUP_PATH, PROXY_BASE_URL};
 
 /// Thin wrapper around a configured `reqwest::Client` pointed at the
 /// vra-agent proxy. Stateless — safe to construct per call, but the
@@ -53,5 +57,103 @@ impl ProxyLlmClient {
 
     pub(crate) fn http(&self) -> &Client {
         &self.http
+    }
+
+    /// Issue `POST /v1/draft-followup` and return a stream of raw SSE events
+    /// as the proxy emits them. The stream ends when the connection closes
+    /// (i.e. the proxy sent its `done` event and hung up).
+    ///
+    /// Each yielded item is a single fully-buffered `RawSseEvent`. SSE parsing
+    /// is intentionally minimal: we accept `event:` and `data:` lines, blank
+    /// line as separator, no comments, no multi-line `data:` accumulation.
+    /// The proxy emits one `data:` per event so this is sufficient.
+    pub async fn draft_followup_stream(
+        &self,
+        req: DraftFollowupRequest,
+    ) -> Result<impl Stream<Item = Result<RawSseEvent>> + Send> {
+        let url = format!("{}{}", self.base_url, DRAFT_FOLLOWUP_PATH);
+
+        let resp = self
+            .http
+            .post(&url)
+            .json(&req)
+            .send()
+            .await
+            .with_context(|| format!("POST {url} failed"))?
+            .error_for_status()
+            .with_context(|| format!("POST {url} returned non-2xx"))?;
+
+        let mut byte_stream = resp.bytes_stream();
+
+        Ok(try_stream! {
+            let mut buf: Vec<u8> = Vec::with_capacity(4096);
+            let mut current = PartialEvent::default();
+
+            while let Some(chunk) = byte_stream.next().await {
+                let bytes = chunk.context("proxy stream interrupted")?;
+                buf.extend_from_slice(&bytes);
+
+                // Drain whole lines from the buffer.
+                while let Some(nl) = buf.iter().position(|b| *b == b'\n') {
+                    let line: Vec<u8> = buf.drain(..=nl).collect();
+                    let line = std::str::from_utf8(&line)
+                        .context("proxy emitted non-utf8 SSE line")?
+                        .trim_end_matches(['\n', '\r']);
+
+                    if line.is_empty() {
+                        if let Some(ev) = current.take() {
+                            yield ev;
+                        }
+                    } else if let Some(rest) = line.strip_prefix("event:") {
+                        current.event = rest.trim().to_string();
+                    } else if let Some(rest) = line.strip_prefix("data:") {
+                        current.data = rest.trim().to_string();
+                    }
+                    // anything else (comments, retries) is ignored in v0
+                }
+            }
+
+            if let Some(ev) = current.take() {
+                yield ev;
+            }
+        })
+    }
+}
+
+/// Wire body for `POST /v1/draft-followup`. Mirrors the zod schema the proxy
+/// validates against — keep them in sync.
+#[derive(Debug, Clone, Serialize)]
+pub struct DraftFollowupRequest {
+    #[serde(rename = "meetingId")]
+    pub meeting_id: String,
+    pub title: String,
+    pub transcript: String,
+}
+
+/// One fully-formed Server-Sent Event after parsing. The `event` name is what
+/// the proxy emits (`token`, `done`, `error`); `data` is the raw JSON string
+/// that the typed-event layer (A14) deserialises.
+#[derive(Debug, Clone)]
+pub struct RawSseEvent {
+    pub event: String,
+    pub data: String,
+}
+
+#[derive(Default)]
+struct PartialEvent {
+    event: String,
+    data: String,
+}
+
+impl PartialEvent {
+    fn take(&mut self) -> Option<RawSseEvent> {
+        if self.event.is_empty() && self.data.is_empty() {
+            return None;
+        }
+        let out = RawSseEvent {
+            event: std::mem::take(&mut self.event),
+            data: std::mem::take(&mut self.data),
+        };
+        Some(out)
     }
 }
