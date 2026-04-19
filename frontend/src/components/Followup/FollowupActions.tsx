@@ -61,20 +61,6 @@ interface FormatArgs {
   bodyMarkdown: string;
 }
 
-function buildClipboardText({ subject, recipients, bodyMarkdown }: FormatArgs): string {
-  const to = recipients
-    .map((r) => (r.email ? `${r.name} <${r.email}>` : r.name))
-    .join(', ');
-  return [
-    to ? `To: ${to}` : null,
-    subject ? `Subject: ${subject}` : null,
-    '',
-    bodyMarkdown,
-  ]
-    .filter((line) => line !== null)
-    .join('\n');
-}
-
 function buildMailtoUrl({ subject, recipients, bodyMarkdown }: FormatArgs): string {
   // Only recipients WITH an email go in the mailto: address list — names
   // without addresses stay in the body (the user can fill those in).
