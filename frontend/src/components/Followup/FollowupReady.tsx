@@ -69,13 +69,23 @@ export function FollowupReady({
         <Label htmlFor="followup-body" className="text-xs uppercase tracking-wide">
           Message
         </Label>
-        <Textarea
-          id="followup-body"
-          value={bodyMarkdown}
-          rows={10}
-          className="resize-y font-sans text-sm leading-relaxed"
-          onChange={(e) => onBodyChange(e.target.value)}
-        />
+        <div className="relative">
+          <Textarea
+            id="followup-body"
+            value={bodyMarkdown}
+            rows={10}
+            className="resize-y pr-9 font-sans text-sm leading-relaxed"
+            onChange={(e) => onBodyChange(e.target.value)}
+          />
+          <button
+            type="button"
+            aria-label="Copy message"
+            onClick={() => copyToClipboard(bodyMarkdown, 'Message copied')}
+            className="absolute right-1.5 top-1.5 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       {actionItems.length > 0 && (
