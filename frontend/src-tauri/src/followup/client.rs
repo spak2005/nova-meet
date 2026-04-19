@@ -5,7 +5,7 @@ use std::time::Duration;
 use anyhow::{anyhow, Context, Result};
 use async_stream::try_stream;
 use futures_util::{Stream, StreamExt};
-use reqwest::Client;
+use reqwest::{Client, StatusCode};
 use serde::Serialize;
 
 use super::config::{DRAFT_FOLLOWUP_PATH, PROXY_BASE_URL};
@@ -80,9 +80,21 @@ impl ProxyLlmClient {
             .json(&req)
             .send()
             .await
-            .with_context(|| format!("POST {url} failed"))?
-            .error_for_status()
-            .with_context(|| format!("POST {url} returned non-2xx"))?;
+            .with_context(|| format!("POST {url} failed"))?;
+
+        let status = resp.status();
+        if !status.is_success() {
+            // Try to surface the proxy's JSON error body if it sent one.
+            let body = resp.text().await.unwrap_or_default();
+            return Err(anyhow!(
+                "proxy returned HTTP {status}{}",
+                if body.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {body}")
+                }
+            ));
+        }
 
         let mut byte_stream = resp.bytes_stream();
 
@@ -200,4 +212,38 @@ impl PartialEvent {
         };
         Some(out)
     }
+}
+
+/// Heuristic: should this error make us try once more?
+///
+/// We retry transient transport-level failures (timeouts, connect errors,
+/// 5xx responses) but NOT permanent failures (4xx, schema parse errors,
+/// invalid request, out-of-quota signaled as a 4xx). The rule of thumb:
+/// if a second attempt with the same input might succeed, it's transient.
+pub fn is_transient_error(err: &anyhow::Error) -> bool {
+    // Walk the error chain looking for things we recognise.
+    for cause in err.chain() {
+        if let Some(req_err) = cause.downcast_ref::<reqwest::Error>() {
+            if req_err.is_timeout() || req_err.is_connect() {
+                return true;
+            }
+            if let Some(status) = req_err.status() {
+                return status.is_server_error();
+            }
+        }
+    }
+
+    // Our own "proxy returned HTTP NNN" wrapper: parse the status if present.
+    let msg = err.to_string();
+    if let Some(rest) = msg.strip_prefix("proxy returned HTTP ") {
+        if let Some(code_str) = rest.split_whitespace().next() {
+            if let Ok(code) = code_str.parse::<u16>() {
+                return StatusCode::from_u16(code)
+                    .map(|s| s.is_server_error())
+                    .unwrap_or(false);
+            }
+        }
+    }
+
+    false
 }
