@@ -117,3 +117,32 @@ pub async fn get_followup(
 
     Ok(row.map(row_to_view))
 }
+
+/// Persist user edits from the follow-up dialog. Called debounced from the
+/// frontend on every change to subject / recipients / body.
+///
+/// Recipients are passed as a typed list; we serialise to JSON for storage
+/// here so the frontend never has to think about the on-disk shape.
+#[tauri::command]
+pub async fn update_followup(
+    state: State<'_, AppState>,
+    followup_id: String,
+    subject: String,
+    recipients: Vec<FollowupRecipient>,
+    body_markdown: String,
+) -> Result<bool, String> {
+    let pool = state.db_manager.pool();
+
+    let recipients_json = serde_json::to_string(&recipients)
+        .map_err(|e| format!("failed to serialise recipients: {e}"))?;
+
+    FollowupRepository::update_followup_user_edit(
+        pool,
+        &followup_id,
+        &subject,
+        &recipients_json,
+        &body_markdown,
+    )
+    .await
+    .map_err(|e| format!("failed to update followup: {e}"))
+}
