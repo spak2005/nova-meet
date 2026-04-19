@@ -1,20 +1,19 @@
 import { Hono } from 'hono';
-import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 
-import { streamFollowup } from '../llm/openai.js';
+import { draftFollowup } from '../llm/openai.js';
 import { PROMPT_VERSION } from '../llm/prompt.js';
 
 /**
  * POST /v1/draft-followup
  *
  * Request body: { meetingId, title, transcript }
- * Response: Server-Sent Events stream.
- *   - event: token   data: { "delta": "..." }     (zero or more)
- *   - event: done    data: { "meetingId", "promptVersion", "draft": {...} }
- *   - event: error   data: { "message": "..." }   (on failure)
+ * Response (200): { meetingId, promptVersion, draft: {...} }
+ * Response (400): { error: 'invalid_request', issues: [...] }
+ * Response (502): { error: 'llm_failed', message: '...' }
  *
- * Validation errors still return synchronous JSON 400s before the stream opens.
+ * Synchronous, non-streaming. The model call typically takes a few seconds;
+ * the desktop app shows its own animation during the wait.
  */
 
 const DraftFollowupRequest = z.object({
@@ -47,39 +46,25 @@ draftFollowupRouter.post('/', async (c) => {
     );
   }
 
-  return streamSSE(c, async (stream) => {
-    try {
-      const gen = streamFollowup({
-        meetingTitle: parsed.data.title,
-        transcript: parsed.data.transcript,
-      });
+  try {
+    const draft = await draftFollowup({
+      meetingTitle: parsed.data.title,
+      transcript: parsed.data.transcript,
+    });
 
-      while (true) {
-        const next = await gen.next();
-        if (next.done) {
-          await stream.writeSSE({
-            event: 'done',
-            data: JSON.stringify({
-              meetingId: parsed.data.meetingId,
-              promptVersion: PROMPT_VERSION,
-              draft: next.value,
-            }),
-          });
-          return;
-        }
-        await stream.writeSSE({
-          event: 'token',
-          data: JSON.stringify(next.value),
-        });
-      }
-    } catch (err) {
-      console.error('[draft-followup] streaming failed', err);
-      await stream.writeSSE({
-        event: 'error',
-        data: JSON.stringify({
-          message: err instanceof Error ? err.message : 'unknown error',
-        }),
-      });
-    }
-  });
+    return c.json({
+      meetingId: parsed.data.meetingId,
+      promptVersion: PROMPT_VERSION,
+      draft,
+    });
+  } catch (err) {
+    console.error('[draft-followup] llm call failed', err);
+    return c.json(
+      {
+        error: 'llm_failed',
+        message: err instanceof Error ? err.message : 'unknown error',
+      },
+      502,
+    );
+  }
 });
