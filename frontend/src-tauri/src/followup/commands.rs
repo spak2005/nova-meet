@@ -146,3 +146,21 @@ pub async fn update_followup(
     .await
     .map_err(|e| format!("failed to update followup: {e}"))
 }
+
+/// Flip a follow-up to `sent`. Idempotent — calling multiple times is safe;
+/// `sent_at` is set on the first call only.
+///
+/// Triggered by the frontend when the user hits Copy or Open in Mail. We
+/// treat both as "the user took action on the draft", which is the closest
+/// signal of "sent" we have without an SMTP integration.
+#[tauri::command]
+pub async fn mark_followup_sent(
+    state: State<'_, AppState>,
+    followup_id: String,
+) -> Result<bool, String> {
+    let pool = state.db_manager.pool();
+
+    FollowupRepository::mark_sent(pool, &followup_id)
+        .await
+        .map_err(|e| format!("failed to mark followup sent: {e}"))
+}
