@@ -102,7 +102,7 @@ export function FollowupDialog() {
         <DialogHeader>
           <DialogTitle>Follow-up email</DialogTitle>
           <DialogDescription>
-            Drafted from the meeting you just recorded. Edit it however you like — your
+            Drafted from the meeting you just recorded. Edit it however you like, your
             changes are saved automatically.
           </DialogDescription>
         </DialogHeader>
