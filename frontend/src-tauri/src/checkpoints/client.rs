@@ -8,12 +8,14 @@
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
+use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
 use reqwest::Client;
 use serde::Serialize;
 
 use super::config::{CHECKPOINTS_PATH, PROXY_BASE_URL};
 use super::types::CheckpointsResponse;
 use crate::followup::client::is_transient_error;
+use crate::followup::config::api_secret;
 
 /// Thin wrapper around a configured `reqwest::Client` pointed at the
 /// vra-agent proxy. Stateless — safe to construct per call, but the
@@ -32,7 +34,15 @@ impl Default for ProxyCheckpointsClient {
 
 impl ProxyCheckpointsClient {
     pub fn new() -> Self {
+        // Shared bearer token for /v1/* — same value used by followup client.
+        // Baked at build time via build.rs reading frontend/src-tauri/.env.
+        let mut default_headers = HeaderMap::new();
+        let auth_value = HeaderValue::from_str(&format!("Bearer {}", api_secret()))
+            .expect("VRA_AGENT_API_SECRET contains characters invalid in an HTTP header");
+        default_headers.insert(AUTHORIZATION, auth_value);
+
         let http = Client::builder()
+            .default_headers(default_headers)
             // Connect timeout is short: if we can't reach the proxy quickly
             // we want to surface that to the user rather than spin.
             .connect_timeout(Duration::from_secs(10))
