@@ -40,6 +40,12 @@ pub struct Transcript {
 /// Lifecycle of an AI-generated post-meeting follow-up draft.
 ///
 /// Stored in the `status` column of `meeting_followups` as a lowercase string.
+///
+/// `Empty` is a terminal state distinct from `Error`: it means the pre-flight
+/// transcript-quality check (see [`crate::transcript_quality`]) decided the
+/// meeting had no meaningful speech, so we never called the LLM. The UI
+/// surfaces this as a friendly "no speech captured" message rather than an
+/// "it failed" error — no retry affordance is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FollowupStatus {
@@ -47,6 +53,7 @@ pub enum FollowupStatus {
     Ready,
     Error,
     Sent,
+    Empty,
 }
 
 impl FollowupStatus {
@@ -56,6 +63,7 @@ impl FollowupStatus {
             FollowupStatus::Ready => "ready",
             FollowupStatus::Error => "error",
             FollowupStatus::Sent => "sent",
+            FollowupStatus::Empty => "empty",
         }
     }
 
@@ -65,6 +73,7 @@ impl FollowupStatus {
             "ready" => Some(FollowupStatus::Ready),
             "error" => Some(FollowupStatus::Error),
             "sent" => Some(FollowupStatus::Sent),
+            "empty" => Some(FollowupStatus::Empty),
             _ => None,
         }
     }
