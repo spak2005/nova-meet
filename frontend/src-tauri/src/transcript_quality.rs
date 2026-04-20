@@ -146,7 +146,7 @@ fn normalize_for_blacklist(cleaned: &str) -> String {
 fn distinct_word_count(cleaned: &str) -> usize {
     let mut seen: HashSet<String> = HashSet::new();
     let mut current = String::new();
-    let mut push_current = |cur: &mut String, seen: &mut HashSet<String>| {
+    let push_current = |cur: &mut String, seen: &mut HashSet<String>| {
         if !cur.is_empty() {
             seen.insert(std::mem::take(cur));
         }
@@ -198,4 +198,152 @@ pub fn is_meaningful(transcript: &str) -> bool {
     }
 
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ---- rejects: silence / non-speech markers ---------------------------
+
+    #[test]
+    fn rejects_empty() {
+        assert!(!is_meaningful(""));
+    }
+
+    #[test]
+    fn rejects_whitespace_only() {
+        assert!(!is_meaningful("   \n\t  \n"));
+    }
+
+    #[test]
+    fn rejects_blank_audio_marker() {
+        assert!(!is_meaningful("[BLANK_AUDIO]"));
+    }
+
+    #[test]
+    fn rejects_music_marker() {
+        assert!(!is_meaningful("[MUSIC]"));
+    }
+
+    #[test]
+    fn rejects_lowercase_music_marker() {
+        assert!(!is_meaningful("[music playing]"));
+    }
+
+    #[test]
+    fn rejects_parenthesized_music() {
+        assert!(!is_meaningful("(music)"));
+    }
+
+    #[test]
+    fn rejects_mixed_silence_markers() {
+        assert!(!is_meaningful(
+            "[BLANK_AUDIO]\n[Silence]\n(music playing)\n<inaudible>"
+        ));
+    }
+
+    // ---- rejects: known Whisper hallucinations on silent audio ----------
+
+    #[test]
+    fn rejects_bare_you() {
+        assert!(!is_meaningful("you"));
+    }
+
+    #[test]
+    fn rejects_bare_you_with_punctuation() {
+        assert!(!is_meaningful("You."));
+    }
+
+    #[test]
+    fn rejects_thanks_for_watching() {
+        assert!(!is_meaningful("Thanks for watching!"));
+    }
+
+    #[test]
+    fn rejects_thank_you() {
+        assert!(!is_meaningful("Thank you."));
+    }
+
+    #[test]
+    fn rejects_bye() {
+        assert!(!is_meaningful("Bye."));
+    }
+
+    // ---- rejects: thin content below thresholds -------------------------
+
+    #[test]
+    fn rejects_single_short_word() {
+        assert!(!is_meaningful("hi"));
+    }
+
+    #[test]
+    fn rejects_under_min_chars_after_stripping() {
+        // "[MUSIC] hello" -> " hello" -> "hello" (5 chars < 15)
+        assert!(!is_meaningful("[MUSIC] hello"));
+    }
+
+    #[test]
+    fn rejects_repetition_of_one_word() {
+        // 1 distinct word < MIN_DISTINCT_WORDS even though >15 chars
+        assert!(!is_meaningful("you you you you you you you you"));
+    }
+
+    #[test]
+    fn rejects_three_distinct_words() {
+        // exactly MIN_DISTINCT_WORDS - 1 distinct words
+        assert!(!is_meaningful("hello world hello world hello world"));
+    }
+
+    // ---- accepts: real meeting snippets ---------------------------------
+
+    #[test]
+    fn accepts_short_real_turn() {
+        // "sounds good, ship it tomorrow" -> 5 distinct words, 29 chars
+        assert!(is_meaningful("Sounds good, ship it tomorrow."));
+    }
+
+    #[test]
+    fn accepts_normal_sentence() {
+        assert!(is_meaningful(
+            "Alice will handle QA and Bob will cover the copy rewrite by Friday."
+        ));
+    }
+
+    #[test]
+    fn accepts_real_speech_interleaved_with_markers() {
+        // Markers stripped; remaining speech is still meaningful.
+        assert!(is_meaningful(
+            "[BLANK_AUDIO] okay so we agreed to ship the redesign by friday [MUSIC]"
+        ));
+    }
+
+    #[test]
+    fn accepts_non_english_if_long_enough() {
+        // Length + distinct-word gate is language-agnostic.
+        assert!(is_meaningful(
+            "Hola equipo, vamos a lanzar el rediseno el viernes que viene."
+        ));
+    }
+
+    // ---- helper behavior -------------------------------------------------
+
+    #[test]
+    fn strip_markers_preserves_word_spacing() {
+        // Adjacent words across a stripped marker should not be glued.
+        let stripped = strip_non_speech_markers("hello[MUSIC]world");
+        let collapsed = collapse_whitespace(&stripped);
+        assert_eq!(collapsed, "hello world");
+    }
+
+    #[test]
+    fn distinct_word_count_is_case_insensitive() {
+        assert_eq!(distinct_word_count("Ship It ship it SHIP IT"), 2);
+    }
+
+    #[test]
+    fn normalize_trims_outer_punctuation() {
+        assert_eq!(normalize_for_blacklist(" You! "), "you");
+        assert_eq!(normalize_for_blacklist("Thank you."), "thank you");
+    }
 }
