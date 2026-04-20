@@ -2,6 +2,12 @@
 mod ffmpeg;
 
 fn main() {
+    // Inject values from frontend/src-tauri/.env (gitignored) as compile-time
+    // env vars so Rust code can read them via env!() / option_env!(). This is
+    // how secrets like VRA_AGENT_API_SECRET get baked into the shipped binary
+    // without being committed. See frontend/src-tauri/.env for the list.
+    inject_build_env_from_dotenv();
+
     // GPU Acceleration Detection and Build Guidance
     detect_and_report_gpu_capabilities();
 
@@ -19,6 +25,47 @@ fn main() {
     ffmpeg::ensure_ffmpeg_binary();
 
     tauri_build::build()
+}
+
+/// Reads `frontend/src-tauri/.env` (if present) and re-exports each
+/// `KEY=value` line as a compile-time env var via `cargo:rustc-env`. Rust
+/// code can then access it with `env!("KEY")` / `option_env!("KEY")`.
+///
+/// Lines starting with `#` and blank lines are ignored. Values are taken
+/// verbatim (no quote-stripping, no `$VAR` expansion) — the `.env` here is a
+/// simple key/value file, not a shell script. Keep it that way; devs can use
+/// any characters in their secrets without worrying about escaping.
+///
+/// Silently does nothing if the file is absent, so CI builds that provide env
+/// vars through other means (e.g. directly in the shell) still work. Rust
+/// code using `option_env!()` should handle the None case with a clear error
+/// message so a misconfigured build fails loudly at use, not silently.
+fn inject_build_env_from_dotenv() {
+    let env_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".env");
+
+    // Rerun the build script whenever .env changes so stale values don't linger.
+    println!("cargo:rerun-if-changed={}", env_path.display());
+
+    let contents = match std::fs::read_to_string(&env_path) {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+
+    for raw_line in contents.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        let value = value.trim();
+        if key.is_empty() {
+            continue;
+        }
+        println!("cargo:rustc-env={key}={value}");
+    }
 }
 
 /// Detects GPU acceleration capabilities and provides build guidance
