@@ -567,6 +567,12 @@ pub fn run() {
             followup::commands::get_followup,
             followup::commands::update_followup,
             followup::commands::mark_followup_sent,
+            // Checkpoints commands (vra-agent)
+            checkpoints::commands::generate_checkpoints,
+            checkpoints::commands::get_checkpoint_job,
+            checkpoints::commands::list_checkpoints,
+            checkpoints::commands::toggle_checkpoint_done,
+            checkpoints::commands::dismiss_checkpoints,
             // System settings commands
             #[cfg(target_os = "macos")]
             utils::open_system_settings,
