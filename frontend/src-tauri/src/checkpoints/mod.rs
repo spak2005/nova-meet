@@ -11,5 +11,6 @@
 //! Mirrors the [`crate::followup`] module's shape 1:1 so readers familiar
 //! with one feature can navigate the other without surprise.
 
+pub mod client;
 pub mod config;
 pub mod types;
