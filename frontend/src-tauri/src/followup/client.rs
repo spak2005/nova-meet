@@ -3,10 +3,11 @@
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
+use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
 use reqwest::{Client, StatusCode};
 use serde::Serialize;
 
-use super::config::{DRAFT_FOLLOWUP_PATH, PROXY_BASE_URL};
+use super::config::{api_secret, DRAFT_FOLLOWUP_PATH, PROXY_BASE_URL};
 use super::types::FollowupDoneEvent;
 
 /// Thin wrapper around a configured `reqwest::Client` pointed at the
@@ -26,7 +27,20 @@ impl Default for ProxyLlmClient {
 
 impl ProxyLlmClient {
     pub fn new() -> Self {
+        // Bake the bearer token into default_headers so every request — not
+        // just the current draft_followup path — automatically carries it.
+        // HeaderValue::from_str accepts ASCII visible chars; openssl-generated
+        // hex secrets satisfy that, so this unwrap is safe for anything that
+        // passed build.rs injection. If someone hand-edits .env with a bad
+        // value we want to fail loudly at startup rather than silently drop
+        // the header.
+        let mut default_headers = HeaderMap::new();
+        let auth_value = HeaderValue::from_str(&format!("Bearer {}", api_secret()))
+            .expect("VRA_AGENT_API_SECRET contains characters invalid in an HTTP header");
+        default_headers.insert(AUTHORIZATION, auth_value);
+
         let http = Client::builder()
+            .default_headers(default_headers)
             // Connect timeout is short: if we can't reach the proxy quickly
             // we want to surface that to the user rather than spin.
             .connect_timeout(Duration::from_secs(10))
@@ -51,10 +65,6 @@ impl ProxyLlmClient {
 
     pub fn base_url(&self) -> &str {
         &self.base_url
-    }
-
-    pub(crate) fn http(&self) -> &Client {
-        &self.http
     }
 
     /// Same as [`draft_followup`], but retries the request once on transient

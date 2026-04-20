@@ -92,6 +92,70 @@ pub struct MeetingFollowup {
     pub sent_at: Option<String>,
 }
 
+/// Lifecycle of a checkpoint generation job.
+///
+/// Stored in the `status` column of `meeting_checkpoint_jobs` as a lowercase
+/// string. There is no `sent` state — checkpoints are internal-only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CheckpointJobStatus {
+    Generating,
+    Ready,
+    Error,
+}
+
+impl CheckpointJobStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CheckpointJobStatus::Generating => "generating",
+            CheckpointJobStatus::Ready => "ready",
+            CheckpointJobStatus::Error => "error",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s {
+            "generating" => Some(CheckpointJobStatus::Generating),
+            "ready" => Some(CheckpointJobStatus::Ready),
+            "error" => Some(CheckpointJobStatus::Error),
+            _ => None,
+        }
+    }
+}
+
+/// Row representation of `meeting_checkpoint_jobs`.
+///
+/// One row per meeting, tracking generation status plus dismissal of the
+/// top-right checkpoint card.
+#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
+pub struct MeetingCheckpointJob {
+    pub id: String,
+    pub meeting_id: String,
+    pub status: String,
+    pub error_message: Option<String>,
+    pub prompt_version: Option<String>,
+    pub model: Option<String>,
+    pub dismissed_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// Row representation of `meeting_checkpoints`.
+///
+/// N rows per meeting, one per checkpoint item. `done` is stored as INTEGER
+/// (0/1) per SQLite convention.
+#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
+pub struct MeetingCheckpoint {
+    pub id: String,
+    pub meeting_id: String,
+    pub owner: Option<String>,
+    pub task: String,
+    pub due: Option<String>,
+    pub done: i64,
+    pub order_index: i64,
+    pub created_at: String,
+}
+
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct TranscriptSetting {
     pub id: String,

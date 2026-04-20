@@ -7,6 +7,7 @@ import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { useRecordingState, RecordingStatus } from '@/contexts/RecordingStateContext';
 import { storageService } from '@/services/storageService';
 import { transcriptService } from '@/services/transcriptService';
+import { MEETING_SAVED_EVENT } from '@/constants/events';
 type SummaryStatus = 'idle' | 'processing' | 'summarizing' | 'regenerating' | 'completed' | 'error';
 
 interface UseRecordingStopReturn {
@@ -267,7 +268,7 @@ export function useRecordingStop(
           // meeting details page.
           try {
             window.dispatchEvent(
-              new CustomEvent('meeting-saved', { detail: { meetingId } })
+              new CustomEvent(MEETING_SAVED_EVENT, { detail: { meetingId } })
             );
           } catch (e) {
             console.warn('Failed to dispatch meeting-saved event:', e);

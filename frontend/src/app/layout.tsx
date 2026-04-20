@@ -21,6 +21,8 @@ import { DownloadProgressToastProvider } from '@/components/shared/DownloadProgr
 import { RecordingPostProcessingProvider } from '@/contexts/RecordingPostProcessingProvider'
 import { FollowupProvider } from '@/contexts/FollowupContext'
 import { FollowupDialog } from '@/components/Followup/FollowupDialog'
+import { CheckpointProvider } from '@/contexts/CheckpointContext'
+import { CheckpointCard } from '@/components/Checkpoint/CheckpointCard'
 
 
 const sourceSans3 = Source_Sans_3({
@@ -108,12 +110,16 @@ export default function RootLayout({
                     <SidebarProvider>
                         <TooltipProvider>
                           <FollowupProvider>
+                            <CheckpointProvider>
                             <RecordingPostProcessingProvider>
                                 {/* Download progress toast provider - listens for background downloads */}
                                 <DownloadProgressToastProvider />
 
                                 {/* Global follow-up draft modal — auto-opens after every meeting */}
                                 <FollowupDialog />
+
+                                {/* Global checkpoints card — slides in top-right after every meeting */}
+                                <CheckpointCard />
 
                                 {/* Show onboarding or main app */}
                                 {showOnboarding ? (
@@ -125,6 +131,7 @@ export default function RootLayout({
                                   </div>
                                 )}
                             </RecordingPostProcessingProvider>
+                            </CheckpointProvider>
                           </FollowupProvider>
                         </TooltipProvider>
                       </SidebarProvider>

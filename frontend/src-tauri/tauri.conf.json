@@ -63,6 +63,7 @@
                         "store:default",
                         "notification:default",
                         "notification:allow-is-permission-granted",
+                        "opener:default",
                         {
                             "identifier": "fs:scope",
                             "allow": [

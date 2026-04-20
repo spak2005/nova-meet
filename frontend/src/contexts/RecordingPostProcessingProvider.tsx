@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useRecordingStop } from '@/hooks/useRecordingStop';
 import { useFollowupAutoTrigger } from '@/hooks/useFollowupAutoTrigger';
+import { useCheckpointAutoTrigger } from '@/hooks/useCheckpointAutoTrigger';
 
 /**
  * RecordingPostProcessingProvider
@@ -31,6 +32,10 @@ export function RecordingPostProcessingProvider({ children }: { children: React.
   // Subscribes to the `meeting-saved` window event dispatched by
   // useRecordingStop and auto-opens the follow-up dialog with a fresh draft.
   useFollowupAutoTrigger();
+
+  // Same event, also kicks off checkpoint extraction for the post-meeting
+  // top-right card. Independent round-trip to /v1/checkpoints on the proxy.
+  useCheckpointAutoTrigger();
 
   useEffect(() => {
     let unlistenFn: (() => void) | undefined;

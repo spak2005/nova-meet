@@ -153,7 +153,28 @@ export function FollowupProvider({ children }: { children: React.ReactNode }) {
   // meeting; events for other meetings are ignored (they may still be in
   // flight from a previous recording).
   useEffect(() => {
+    // `unlisteners` is populated asynchronously below. If the provider
+    // unmounts before `setup()` finishes (fast nav, StrictMode double-mount,
+    // HMR) the cleanup closure may run while the awaits are still in flight.
+    // Without a cancelled flag those listener registrations would complete
+    // *after* cleanup and leak for the rest of the session — harmless in
+    // dev, but leaks real memory across a long-lived production session.
+    let cancelled = false;
     const unlisteners: Array<() => void> = [];
+
+    // Attach a newly-registered unlistener, or immediately tear it down if
+    // cleanup already ran for this effect.
+    const attach = (off: () => void) => {
+      if (cancelled) {
+        try {
+          off();
+        } catch {
+          /* noop */
+        }
+        return;
+      }
+      unlisteners.push(off);
+    };
 
     const setup = async () => {
       const offGenerating = await followupService.onGenerating(async (payload) => {
@@ -161,20 +182,20 @@ export function FollowupProvider({ children }: { children: React.ReactNode }) {
         setErrorMessage(null);
         await refresh(payload.meetingId);
       });
-      unlisteners.push(offGenerating);
+      attach(offGenerating);
 
       const offReady = await followupService.onReady(async (payload) => {
         if (payload.meetingId !== activeMeetingIdRef.current) return;
         await refresh(payload.meetingId);
       });
-      unlisteners.push(offReady);
+      attach(offReady);
 
       const offError = await followupService.onError(async (payload) => {
         if (payload.meetingId !== activeMeetingIdRef.current) return;
         setErrorMessage(payload.message);
         await refresh(payload.meetingId);
       });
-      unlisteners.push(offError);
+      attach(offError);
     };
 
     setup().catch((err) => {
@@ -182,6 +203,7 @@ export function FollowupProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => {
+      cancelled = true;
       for (const off of unlisteners) {
         try {
           off();

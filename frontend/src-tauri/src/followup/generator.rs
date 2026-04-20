@@ -105,25 +105,23 @@ impl FollowupGenerator {
 
     /// Run a full generation cycle for one meeting.
     ///
-    /// Assumes the caller has already inserted a row in `meeting_followups`
-    /// with `status='generating'` (typically by `generate_followup` Tauri
-    /// command in commands.rs). On success this row is flipped to `ready`
-    /// with the parsed draft fields populated; on any failure it is flipped
-    /// to `error` with the error message captured.
+    /// `followup_id` is the id returned by `create_pending_followup` for
+    /// *this* generation attempt. It is threaded in explicitly rather than
+    /// re-derived from `meeting_id` so two overlapping generate calls for
+    /// the same meeting don't clobber each other: if the user re-triggers
+    /// generation while Task A is in flight, `create_pending_followup`
+    /// produces a new row B; Task A still writes to its own id A, and the
+    /// UPDATE WHERE id = ? on the replaced row is a silent no-op.
+    ///
+    /// On success this row is flipped to `ready` with the parsed draft
+    /// fields populated; on any failure it is flipped to `error` with the
+    /// error message captured.
     ///
     /// Errors returned from this function are best-effort logging — by the
     /// time we return, the DB row already reflects success or failure, so
     /// the frontend's source of truth is the row, not the Result.
-    pub async fn generate(&self, meeting_id: &str) -> Result<()> {
-        let row = FollowupRepository::get_by_meeting_id(&self.pool, meeting_id)
-            .await
-            .context("loading meeting_followups row")?
-            .ok_or_else(|| {
-                anyhow!("no meeting_followups row found for meeting {meeting_id}; create_pending_followup must run first")
-            })?;
-        let followup_id = row.id;
-
-        let outcome = self.run_generation(meeting_id, &followup_id).await;
+    pub async fn generate(&self, meeting_id: &str, followup_id: &str) -> Result<()> {
+        let outcome = self.run_generation(meeting_id, followup_id).await;
 
         match &outcome {
             Ok(done) => {
@@ -132,9 +130,16 @@ impl FollowupGenerator {
                 let action_items_json = serde_json::to_string(&done.draft.action_items)
                     .unwrap_or_else(|_| "[]".to_string());
 
-                if let Err(e) = FollowupRepository::update_followup_ready(
+                // update_followup_ready returns Ok(false) when the row we
+                // were working on has already been replaced (a newer
+                // generation run took over). Don't emit a `ready` event in
+                // that case — the frontend is tracking the newer followup
+                // id and a stale event would either be filtered out or, if
+                // the ids happened to collide in a listener, overwrite
+                // fresher state.
+                match FollowupRepository::update_followup_ready(
                     &self.pool,
-                    &followup_id,
+                    followup_id,
                     &done.draft.subject,
                     &recipients_json,
                     &done.draft.body_markdown,
@@ -144,21 +149,31 @@ impl FollowupGenerator {
                 )
                 .await
                 {
-                    log::error!("[followup] failed to persist ready row {followup_id}: {e:#}");
+                    Ok(true) => self.emit_ready(meeting_id, followup_id),
+                    Ok(false) => log::info!(
+                        "[followup] ready result for {followup_id} dropped: row replaced by newer run"
+                    ),
+                    Err(e) => log::error!(
+                        "[followup] failed to persist ready row {followup_id}: {e:#}"
+                    ),
                 }
-                self.emit_ready(meeting_id, &followup_id);
             }
             Err(e) => {
                 log::warn!("[followup] generation failed for {meeting_id}: {e:#}");
                 let msg = format!("{e:#}");
-                if let Err(persist_err) =
-                    FollowupRepository::update_followup_error(&self.pool, &followup_id, &msg).await
+                // Same guard as the ready path: a stale error event for a
+                // replaced row would pollute the newer run's UI.
+                match FollowupRepository::update_followup_error(&self.pool, followup_id, &msg)
+                    .await
                 {
-                    log::error!(
+                    Ok(true) => self.emit_error(meeting_id, followup_id, &msg),
+                    Ok(false) => log::info!(
+                        "[followup] error result for {followup_id} dropped: row replaced by newer run"
+                    ),
+                    Err(persist_err) => log::error!(
                         "[followup] failed to persist error row {followup_id}: {persist_err:#}"
-                    );
+                    ),
                 }
-                self.emit_error(meeting_id, &followup_id, &msg);
             }
         }
 
@@ -226,7 +241,15 @@ impl FollowupGenerator {
         if transcript.len() > MAX_TRANSCRIPT_CHARS {
             // Tail-bias the truncation: action items + decisions usually
             // happen toward the end of meetings, so we keep the end.
-            let start = transcript.len() - MAX_TRANSCRIPT_CHARS;
+            //
+            // Slicing a String by byte index panics if the index lands inside a
+            // multi-byte UTF-8 character (e.g. names like "José", accented place
+            // names, emoji). Walk backwards to the nearest char boundary before
+            // slicing so arbitrary transcript content is safe to truncate.
+            let mut start = transcript.len() - MAX_TRANSCRIPT_CHARS;
+            while !transcript.is_char_boundary(start) {
+                start -= 1;
+            }
             transcript = format!("[...transcript truncated...]\n{}", &transcript[start..]);
         }
 

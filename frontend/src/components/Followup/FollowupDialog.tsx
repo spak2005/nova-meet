@@ -8,15 +8,16 @@
  * reopened manually for any past meeting.
  *
  * Renders one of three states based on `followup.status`:
- *   - generating   spinner + rotating phase messages (A38)
- *   - ready        editable subject / recipients / body (A40)
- *   - error        message + retry button (A42)
+ *   - generating   spinner + rotating phase messages
+ *   - ready        editable subject + body, per-field copy buttons
+ *   - error        message + retry button
  *
- * A36 is just the shell wired to FollowupContext.isOpen + a title.
- * Subsequent commits fill in the per-state content.
+ * The dialog never auto-closes — the user always dismisses it themselves.
+ * Status is never flipped to `sent` from the UI; copying or opening in
+ * mail leaves the draft untouched so the user can return to it.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   Dialog,
@@ -41,7 +42,6 @@ export function FollowupDialog() {
     errorMessage,
     update,
     generate,
-    markSent,
   } = useFollowup();
 
   // Treat "no followup row yet" as the generating state — the row will
@@ -56,26 +56,37 @@ export function FollowupDialog() {
   const [recipients, setRecipients] = useState<FollowupRecipient[]>([]);
   const [bodyMarkdown, setBodyMarkdown] = useState('');
 
+  // ----- debounced auto-save ---------------------------------------------
+  //
+  // Any user edit flips a dirty flag; ~600ms later we push to the Rust
+  // update_followup command. Skipped while in generating/error/sent states
+  // or before we have a row.
+  //
+  // The dirty flag is flipped *only* by the onChange handlers below, never
+  // by the hydration effect. An earlier version flipped it in an effect on
+  // [subject, recipients, bodyMarkdown]; that effect also fired on the
+  // render caused by hydration itself, so every hydration immediately
+  // re-dirtied the buffer and scheduled a useless save round-trip.
+  const isDirtyRef = useRef(false);
+
   useEffect(() => {
     if (!followup) return;
     setSubject(followup.subject ?? '');
     setRecipients(followup.recipients);
     setBodyMarkdown(followup.bodyMarkdown ?? '');
-    // Reset the dirty flag whenever the persisted source-of-truth changes,
-    // so the next render isn't immediately treated as a user edit.
+    // Hydrated state mirrors the persisted row, so it's not "dirty" yet.
     isDirtyRef.current = false;
   }, [followup?.id, followup?.status]);
 
-  // ----- debounced auto-save ---------------------------------------------
-  //
-  // Any change to the local edit buffer flips a dirty flag; ~600ms after
-  // the user stops typing, we push to the Rust update_followup command.
-  // Skipped while in generating/error/sent states or before we have a row.
-  const isDirtyRef = useRef(false);
-
-  useEffect(() => {
+  const handleSubjectChange = useCallback((next: string) => {
+    setSubject(next);
     isDirtyRef.current = true;
-  }, [subject, recipients, bodyMarkdown]);
+  }, []);
+
+  const handleBodyChange = useCallback((next: string) => {
+    setBodyMarkdown(next);
+    isDirtyRef.current = true;
+  }, []);
 
   useEffect(() => {
     if (!followup || followup.status !== 'ready') return;
@@ -102,7 +113,7 @@ export function FollowupDialog() {
         <DialogHeader>
           <DialogTitle>Follow-up email</DialogTitle>
           <DialogDescription>
-            Drafted from the meeting you just recorded. Edit it however you like — your
+            Drafted from the meeting you just recorded. Edit it however you like, your
             changes are saved automatically.
           </DialogDescription>
         </DialogHeader>
@@ -112,22 +123,15 @@ export function FollowupDialog() {
           <>
             <FollowupReady
               subject={subject}
-              recipients={recipients}
               bodyMarkdown={bodyMarkdown}
               actionItems={followup.actionItems}
-              onSubjectChange={setSubject}
-              onRecipientsChange={setRecipients}
-              onBodyChange={setBodyMarkdown}
+              onSubjectChange={handleSubjectChange}
+              onBodyChange={handleBodyChange}
             />
             <FollowupActions
               subject={subject}
               recipients={recipients}
               bodyMarkdown={bodyMarkdown}
-              onSent={() => {
-                markSent().catch((err) => {
-                  console.error('[FollowupDialog] markSent failed', err);
-                });
-              }}
             />
           </>
         )}
@@ -142,9 +146,6 @@ export function FollowupDialog() {
               }
             }}
           />
-        )}
-        {status === 'sent' && (
-          <div className="py-6 text-sm text-muted-foreground">Already sent.</div>
         )}
       </DialogContent>
     </Dialog>
