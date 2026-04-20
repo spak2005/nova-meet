@@ -10,6 +10,15 @@ use super::client::{DraftFollowupRequest, ProxyLlmClient};
 use super::config::{FOLLOWUP_MODEL, MAX_TRANSCRIPT_CHARS, PROMPT_VERSION};
 use super::types::FollowupDoneEvent;
 use crate::database::repositories::followup::FollowupRepository;
+use crate::transcript_quality;
+
+/// Three-way result of a generation attempt. `Empty` is distinct from
+/// `Err` so the caller can flip the row to the dedicated `empty` terminal
+/// state instead of a user-visible error.
+enum GenerationOutcome {
+    Draft(FollowupDoneEvent),
+    Empty,
+}
 
 /// Tauri event names. Kept as constants so frontend services can mirror them
 /// without typo risk. Listed centrally here for easy grep.
@@ -120,9 +129,7 @@ impl FollowupGenerator {
 
     /// Emit `followup-empty`. Called after the DB row has been flipped to
     /// the `empty` terminal state by the pre-flight transcript-quality
-    /// check. Unused until commit 9 wires the check in — declared now so
-    /// the event contract (name + payload) is defined in one commit.
-    #[allow(dead_code)]
+    /// check.
     fn emit_empty(&self, meeting_id: &str, followup_id: &str) {
         let _ = self.app.emit(
             EVT_EMPTY,
@@ -154,7 +161,7 @@ impl FollowupGenerator {
         let outcome = self.run_generation(meeting_id, followup_id).await;
 
         match &outcome {
-            Ok(done) => {
+            Ok(GenerationOutcome::Draft(done)) => {
                 let recipients_json = serde_json::to_string(&done.draft.recipients)
                     .unwrap_or_else(|_| "[]".to_string());
                 let action_items_json = serde_json::to_string(&done.draft.action_items)
@@ -188,6 +195,25 @@ impl FollowupGenerator {
                     ),
                 }
             }
+            Ok(GenerationOutcome::Empty) => {
+                // Pre-flight rejected the transcript. Flip the row to the
+                // dedicated `empty` terminal state and emit the distinct
+                // `followup-empty` event so the UI can render a friendly
+                // "no speech captured" body (no retry affordance).
+                //
+                // Same row-replaced guard as the ready/error paths: don't
+                // emit a stale event for a row that's already been replaced
+                // by a newer run.
+                match FollowupRepository::update_followup_empty(&self.pool, followup_id).await {
+                    Ok(true) => self.emit_empty(meeting_id, followup_id),
+                    Ok(false) => log::info!(
+                        "[followup] empty result for {followup_id} dropped: row replaced by newer run"
+                    ),
+                    Err(e) => log::error!(
+                        "[followup] failed to persist empty row {followup_id}: {e:#}"
+                    ),
+                }
+            }
             Err(e) => {
                 log::warn!("[followup] generation failed for {meeting_id}: {e:#}");
                 let msg = format!("{e:#}");
@@ -212,13 +238,27 @@ impl FollowupGenerator {
 
     /// Inner helper that does the proxy round-trip and returns the parsed
     /// response without touching the DB. Split out so `generate` can
-    /// uniformly write ready/error rows from the result.
+    /// uniformly write ready / empty / error rows from the result.
+    ///
+    /// Pre-flight: if the concatenated transcript doesn't clear the
+    /// `transcript_quality::is_meaningful` heuristic (silent recording,
+    /// Whisper hallucinations, etc.) we short-circuit with
+    /// `GenerationOutcome::Empty` and never call the proxy. This is the
+    /// point of the whole feature — see commit history around commit 1.
     async fn run_generation(
         &self,
         meeting_id: &str,
         _followup_id: &str,
-    ) -> Result<FollowupDoneEvent> {
+    ) -> Result<GenerationOutcome> {
         let (title, transcript) = self.load_meeting_for_proxy(meeting_id).await?;
+
+        if !transcript_quality::is_meaningful(&transcript) {
+            log::info!(
+                "[followup] skipping proxy call for {meeting_id}: transcript failed quality check ({} chars)",
+                transcript.chars().count()
+            );
+            return Ok(GenerationOutcome::Empty);
+        }
 
         let req = DraftFollowupRequest {
             meeting_id: meeting_id.to_string(),
@@ -229,6 +269,7 @@ impl FollowupGenerator {
         self.client
             .draft_followup_with_retry(req)
             .await
+            .map(GenerationOutcome::Draft)
             .context("calling proxy")
     }
 
