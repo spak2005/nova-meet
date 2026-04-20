@@ -11,7 +11,19 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 
-export type CheckpointJobStatus = 'generating' | 'ready' | 'error';
+/**
+ * All terminal + in-flight states for a checkpoint job row.
+ *
+ * `empty` is a terminal state that means the Rust pre-flight transcript-
+ * quality check rejected the transcript (silence, Whisper hallucinations,
+ * etc.) and no LLM call was made. The card renders a friendly
+ * "nothing to pull out" body in this state, not an error body.
+ */
+export type CheckpointJobStatus =
+  | 'generating'
+  | 'ready'
+  | 'error'
+  | 'empty';
 
 export interface CheckpointJobView {
   id: string;
@@ -107,6 +119,19 @@ class CheckpointService {
       callback(event.payload);
     });
   }
+
+  /**
+   * Subscribe to `checkpoints-empty`. Emitted when the Rust generator's
+   * pre-flight transcript-quality check rejected the transcript, so no
+   * LLM call was made and no items will arrive.
+   */
+  async onEmpty(
+    callback: (payload: CheckpointsEmptyEvent) => void,
+  ): Promise<UnlistenFn> {
+    return listen<CheckpointsEmptyEvent>('checkpoints-empty', (event) => {
+      callback(event.payload);
+    });
+  }
 }
 
 export interface CheckpointsGeneratingEvent {
@@ -124,6 +149,15 @@ export interface CheckpointsErrorEvent {
   meetingId: string;
   jobId: string;
   message: string;
+}
+
+/**
+ * Payload mirror of `checkpoints-empty`. Minimal: the card just needs to
+ * know which job flipped to empty to refresh its view.
+ */
+export interface CheckpointsEmptyEvent {
+  meetingId: string;
+  jobId: string;
 }
 
 export const checkpointService = new CheckpointService();
