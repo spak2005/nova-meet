@@ -22,7 +22,20 @@ export interface FollowupActionItem {
   due: string | null;
 }
 
-export type FollowupStatus = 'generating' | 'ready' | 'error' | 'sent';
+/**
+ * All terminal + in-flight states for a follow-up row.
+ *
+ * `empty` is a terminal state that means the Rust pre-flight transcript-
+ * quality check rejected the transcript (silence, Whisper hallucinations,
+ * etc.) and no LLM call was made. The dialog renders a friendly
+ * "no speech captured" body in this state, with no retry affordance.
+ */
+export type FollowupStatus =
+  | 'generating'
+  | 'ready'
+  | 'error'
+  | 'sent'
+  | 'empty';
 
 export interface FollowupView {
   id: string;
@@ -111,6 +124,20 @@ class FollowupService {
       callback(event.payload);
     });
   }
+
+  /**
+   * Subscribe to `followup-empty`. Emitted when the Rust generator's
+   * pre-flight transcript-quality check rejected the transcript (silent
+   * recording / Whisper hallucinations / music only), so no LLM call was
+   * made and no draft will arrive.
+   */
+  async onEmpty(
+    callback: (payload: FollowupEmptyEvent) => void,
+  ): Promise<UnlistenFn> {
+    return listen<FollowupEmptyEvent>('followup-empty', (event) => {
+      callback(event.payload);
+    });
+  }
 }
 
 export interface FollowupGeneratingEvent {
@@ -127,6 +154,15 @@ export interface FollowupErrorEvent {
   meetingId: string;
   followupId: string;
   message: string;
+}
+
+/**
+ * Payload mirror of `followup-empty`. Intentionally minimal — just the ids
+ * the dialog needs to filter events to the currently-open meeting.
+ */
+export interface FollowupEmptyEvent {
+  meetingId: string;
+  followupId: string;
 }
 
 export const followupService = new FollowupService();
