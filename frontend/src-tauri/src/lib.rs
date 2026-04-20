@@ -40,6 +40,7 @@ pub mod followup;
 pub mod notifications;
 pub mod onboarding;
 pub mod state;
+pub mod transcript_quality;
 pub mod tray;
 pub mod utils;
 pub mod whisper_engine;
