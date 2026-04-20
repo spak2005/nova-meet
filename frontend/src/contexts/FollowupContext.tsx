@@ -196,6 +196,18 @@ export function FollowupProvider({ children }: { children: React.ReactNode }) {
         await refresh(payload.meetingId);
       });
       attach(offError);
+
+      // `followup-empty` is a terminal state, not an error. Clear any
+      // stale error message from a previous run and re-hydrate; the
+      // dialog will pick up `status: 'empty'` from the persisted row and
+      // render the friendly "no speech captured" body instead of the
+      // error body.
+      const offEmpty = await followupService.onEmpty(async (payload) => {
+        if (payload.meetingId !== activeMeetingIdRef.current) return;
+        setErrorMessage(null);
+        await refresh(payload.meetingId);
+      });
+      attach(offEmpty);
     };
 
     setup().catch((err) => {
