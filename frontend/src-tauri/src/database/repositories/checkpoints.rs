@@ -129,6 +129,34 @@ impl CheckpointRepository {
         Ok(result.rows_affected() > 0)
     }
 
+    /// Flip a job to `empty` — the terminal state for meetings whose
+    /// transcript didn't clear the pre-flight quality check. No LLM call was
+    /// made and no checkpoint rows exist; the card renders a "nothing to
+    /// pull out" state instead of an error.
+    pub async fn update_job_empty(
+        pool: &SqlitePool,
+        id: &str,
+    ) -> Result<bool, sqlx::Error> {
+        let now = Utc::now().to_rfc3339();
+
+        let result = sqlx::query(
+            r#"
+            UPDATE meeting_checkpoint_jobs SET
+                status        = ?,
+                error_message = NULL,
+                updated_at    = ?
+            WHERE id = ?
+            "#,
+        )
+        .bind(CheckpointJobStatus::Empty.as_str())
+        .bind(&now)
+        .bind(id)
+        .execute(pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
     /// Look up the (single) job for a meeting. Returns `None` if no
     /// generation has ever been started for it.
     pub async fn get_job_by_meeting(
