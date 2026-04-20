@@ -26,7 +26,7 @@ export function SetupOverviewStep() {
   return (
     <OnboardingContainer
       title="Setup Overview"
-      description="Meetily requires a transcription engine to convert speech to text. We'll download it next."
+      description="Nova requires a transcription engine to convert speech to text. We'll download it next."
       step={2}
       totalSteps={isMac ? 4 : 3}
     >

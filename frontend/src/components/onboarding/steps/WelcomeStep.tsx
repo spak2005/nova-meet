@@ -20,7 +20,7 @@ export function WelcomeStep() {
 
   return (
     <OnboardingContainer
-      title="Welcome to Meetily"
+      title="Welcome to Nova"
       description="Record. Transcribe. Follow up. Track deals."
       step={1}
       hideProgress={true}
