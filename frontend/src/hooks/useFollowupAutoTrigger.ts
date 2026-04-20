@@ -15,14 +15,11 @@
 
 import { useEffect } from 'react';
 
+import {
+  MEETING_SAVED_EVENT,
+  type MeetingSavedEventDetail,
+} from '@/constants/events';
 import { useFollowup } from '@/contexts/FollowupContext';
-
-/** Event detail emitted by useRecordingStop on a successful save. */
-export interface MeetingSavedEventDetail {
-  meetingId: string;
-}
-
-export const MEETING_SAVED_EVENT = 'meeting-saved';
 
 export function useFollowupAutoTrigger() {
   const { generate } = useFollowup();

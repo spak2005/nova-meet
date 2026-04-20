@@ -11,11 +11,11 @@
 
 import { useEffect } from 'react';
 
-import { useCheckpoints } from '@/contexts/CheckpointContext';
 import {
   MEETING_SAVED_EVENT,
   type MeetingSavedEventDetail,
-} from '@/hooks/useFollowupAutoTrigger';
+} from '@/constants/events';
+import { useCheckpoints } from '@/contexts/CheckpointContext';
 
 export function useCheckpointAutoTrigger() {
   const { generate } = useCheckpoints();
