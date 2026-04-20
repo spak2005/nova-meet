@@ -81,6 +81,14 @@ export function CheckpointCard() {
             {status === 'error' && (
               <span className="inline-block h-2 w-2 rounded-full bg-red-500" aria-hidden />
             )}
+            {/*
+              Empty state uses a neutral grey dot, distinct from the red
+              error dot. It's a "nothing happened" signal, not a "something
+              broke" signal — visual styling should reflect that.
+            */}
+            {status === 'empty' && (
+              <span className="inline-block h-2 w-2 rounded-full bg-gray-300" aria-hidden />
+            )}
             <span className="font-medium text-gray-800">Checkpoints</span>
             {status === 'ready' && items.length > 0 && (
               <span className="ml-0.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600">
