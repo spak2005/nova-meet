@@ -202,3 +202,4 @@ old builds will get 401s.
 - Rate limiting is per-IP only (30/day). IP rotation defeats it.
 - Stateless. No database, no user accounts, no usage tracking.
 - Hardcoded to one model: `gpt-5.4-mini`.
+
