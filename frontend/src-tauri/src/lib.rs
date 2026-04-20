@@ -32,6 +32,7 @@ macro_rules! perf_trace {
 
 pub mod api;
 pub mod audio;
+pub mod checkpoints;
 pub mod config;
 pub mod console_utils;
 pub mod database;
