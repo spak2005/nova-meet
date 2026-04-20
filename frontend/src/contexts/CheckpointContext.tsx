@@ -179,6 +179,15 @@ export function CheckpointProvider({ children }: { children: React.ReactNode }) 
         await refresh(payload.meetingId);
       });
       unlisteners.push(offError);
+
+      // `checkpoints-empty` is a terminal state, not an error. Re-hydrate
+      // so the panel picks up status='empty' and renders the friendly
+      // body (added in a later commit) rather than the error body.
+      const offEmpty = await checkpointService.onEmpty(async (payload) => {
+        if (payload.meetingId !== activeMeetingIdRef.current) return;
+        await refresh(payload.meetingId);
+      });
+      unlisteners.push(offEmpty);
     };
 
     setup().catch((err) => {
