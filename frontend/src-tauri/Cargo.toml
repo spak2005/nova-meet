@@ -1,5 +1,5 @@
 [package]
-name = "meetily"
+name = "nova"
 version = "0.0.0"
 description = "A Tauri App for meeting minutes"
 authors = ["Sujith S"]
