@@ -130,7 +130,14 @@ impl FollowupGenerator {
                 let action_items_json = serde_json::to_string(&done.draft.action_items)
                     .unwrap_or_else(|_| "[]".to_string());
 
-                if let Err(e) = FollowupRepository::update_followup_ready(
+                // update_followup_ready returns Ok(false) when the row we
+                // were working on has already been replaced (a newer
+                // generation run took over). Don't emit a `ready` event in
+                // that case — the frontend is tracking the newer followup
+                // id and a stale event would either be filtered out or, if
+                // the ids happened to collide in a listener, overwrite
+                // fresher state.
+                match FollowupRepository::update_followup_ready(
                     &self.pool,
                     followup_id,
                     &done.draft.subject,
@@ -142,21 +149,31 @@ impl FollowupGenerator {
                 )
                 .await
                 {
-                    log::error!("[followup] failed to persist ready row {followup_id}: {e:#}");
+                    Ok(true) => self.emit_ready(meeting_id, followup_id),
+                    Ok(false) => log::info!(
+                        "[followup] ready result for {followup_id} dropped: row replaced by newer run"
+                    ),
+                    Err(e) => log::error!(
+                        "[followup] failed to persist ready row {followup_id}: {e:#}"
+                    ),
                 }
-                self.emit_ready(meeting_id, followup_id);
             }
             Err(e) => {
                 log::warn!("[followup] generation failed for {meeting_id}: {e:#}");
                 let msg = format!("{e:#}");
-                if let Err(persist_err) =
-                    FollowupRepository::update_followup_error(&self.pool, followup_id, &msg).await
+                // Same guard as the ready path: a stale error event for a
+                // replaced row would pollute the newer run's UI.
+                match FollowupRepository::update_followup_error(&self.pool, followup_id, &msg)
+                    .await
                 {
-                    log::error!(
+                    Ok(true) => self.emit_error(meeting_id, followup_id, &msg),
+                    Ok(false) => log::info!(
+                        "[followup] error result for {followup_id} dropped: row replaced by newer run"
+                    ),
+                    Err(persist_err) => log::error!(
                         "[followup] failed to persist error row {followup_id}: {persist_err:#}"
-                    );
+                    ),
                 }
-                self.emit_error(meeting_id, followup_id, &msg);
             }
         }
 
