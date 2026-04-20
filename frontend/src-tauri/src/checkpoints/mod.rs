@@ -12,6 +12,7 @@
 //! with one feature can navigate the other without surprise.
 
 pub mod client;
+pub mod commands;
 pub mod config;
 pub mod generator;
 pub mod types;
