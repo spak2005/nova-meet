@@ -85,13 +85,21 @@ pub async fn generate_followup(
 
     // Fire-and-forget: errors are persisted to the row + emitted as
     // followup-error events by the generator itself.
+    //
+    // Pass `followup_id` in explicitly so a later `create_pending_followup`
+    // call (which replaces the row for this meeting) can't redirect this
+    // task's writes onto a newer row — each task stays pinned to its own id.
     let app_clone = app.clone();
     let meeting_id_clone = meeting_id.clone();
+    let followup_id_clone = followup_id.clone();
     tokio::spawn(async move {
         let generator = FollowupGenerator::new(pool, app_clone);
-        if let Err(e) = generator.generate(&meeting_id_clone).await {
+        if let Err(e) = generator
+            .generate(&meeting_id_clone, &followup_id_clone)
+            .await
+        {
             log::warn!(
-                "[followup] generate task ended with error for {meeting_id_clone}: {e:#}"
+                "[followup] generate task ended with error for {meeting_id_clone} (followup {followup_id_clone}): {e:#}"
             );
         }
     });

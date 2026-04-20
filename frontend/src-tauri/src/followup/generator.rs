@@ -105,25 +105,23 @@ impl FollowupGenerator {
 
     /// Run a full generation cycle for one meeting.
     ///
-    /// Assumes the caller has already inserted a row in `meeting_followups`
-    /// with `status='generating'` (typically by `generate_followup` Tauri
-    /// command in commands.rs). On success this row is flipped to `ready`
-    /// with the parsed draft fields populated; on any failure it is flipped
-    /// to `error` with the error message captured.
+    /// `followup_id` is the id returned by `create_pending_followup` for
+    /// *this* generation attempt. It is threaded in explicitly rather than
+    /// re-derived from `meeting_id` so two overlapping generate calls for
+    /// the same meeting don't clobber each other: if the user re-triggers
+    /// generation while Task A is in flight, `create_pending_followup`
+    /// produces a new row B; Task A still writes to its own id A, and the
+    /// UPDATE WHERE id = ? on the replaced row is a silent no-op.
+    ///
+    /// On success this row is flipped to `ready` with the parsed draft
+    /// fields populated; on any failure it is flipped to `error` with the
+    /// error message captured.
     ///
     /// Errors returned from this function are best-effort logging — by the
     /// time we return, the DB row already reflects success or failure, so
     /// the frontend's source of truth is the row, not the Result.
-    pub async fn generate(&self, meeting_id: &str) -> Result<()> {
-        let row = FollowupRepository::get_by_meeting_id(&self.pool, meeting_id)
-            .await
-            .context("loading meeting_followups row")?
-            .ok_or_else(|| {
-                anyhow!("no meeting_followups row found for meeting {meeting_id}; create_pending_followup must run first")
-            })?;
-        let followup_id = row.id;
-
-        let outcome = self.run_generation(meeting_id, &followup_id).await;
+    pub async fn generate(&self, meeting_id: &str, followup_id: &str) -> Result<()> {
+        let outcome = self.run_generation(meeting_id, followup_id).await;
 
         match &outcome {
             Ok(done) => {
@@ -134,7 +132,7 @@ impl FollowupGenerator {
 
                 if let Err(e) = FollowupRepository::update_followup_ready(
                     &self.pool,
-                    &followup_id,
+                    followup_id,
                     &done.draft.subject,
                     &recipients_json,
                     &done.draft.body_markdown,
@@ -146,19 +144,19 @@ impl FollowupGenerator {
                 {
                     log::error!("[followup] failed to persist ready row {followup_id}: {e:#}");
                 }
-                self.emit_ready(meeting_id, &followup_id);
+                self.emit_ready(meeting_id, followup_id);
             }
             Err(e) => {
                 log::warn!("[followup] generation failed for {meeting_id}: {e:#}");
                 let msg = format!("{e:#}");
                 if let Err(persist_err) =
-                    FollowupRepository::update_followup_error(&self.pool, &followup_id, &msg).await
+                    FollowupRepository::update_followup_error(&self.pool, followup_id, &msg).await
                 {
                     log::error!(
                         "[followup] failed to persist error row {followup_id}: {persist_err:#}"
                     );
                 }
-                self.emit_error(meeting_id, &followup_id, &msg);
+                self.emit_error(meeting_id, followup_id, &msg);
             }
         }
 
