@@ -22,7 +22,7 @@ export function FollowupEmpty() {
     <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
       <MicOff className="h-6 w-6 text-muted-foreground" />
       <p className="text-sm font-medium">
-        The meeting was too short or too quiet — I didn&apos;t hear anything 😬
+        The meeting was too short or too quiet, I didn&apos;t hear anything 😬
       </p>
       <p className="max-w-sm text-xs text-muted-foreground">
         Nothing to draft a follow-up from. Record a meeting with spoken content
