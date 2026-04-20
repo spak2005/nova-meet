@@ -95,6 +95,41 @@ Response: `application/json`
 }
 ```
 
+### `POST /v1/checkpoints`
+
+Narrow extractor that pulls explicit next-steps out of a transcript. Cheaper
+and faster than `/v1/draft-followup` — the desktop app fires this
+automatically when a meeting ends to populate the post-meeting Checkpoints
+card.
+
+Request body:
+
+```json
+{
+  "meetingId": "string (required, opaque to the server)",
+  "title":     "string (required, used in the prompt)",
+  "transcript":"string (required, <= 500k chars)"
+}
+```
+
+Response: `application/json`
+
+| Status | Body                                                                         |
+| ------ | ---------------------------------------------------------------------------- |
+| `200`  | `{ "meetingId", "promptVersion", "items": [...] }`                           |
+| `400`  | `{ "error": "invalid_request", "issues": [{ "path", "message" }] }`          |
+| `502`  | `{ "error": "llm_failed", "message": "..." }` (OpenAI call failed)           |
+
+`items` shape:
+
+```ts
+{
+  owner: string | null;     // committed participant, null if unclear
+  task: string;             // imperative verb phrase
+  due: string | null;       // free-form timeframe, null if none stated
+}[]
+```
+
 ## Deployment (Railway)
 
 This is a monorepo, so Railway needs to be told which directory belongs to
