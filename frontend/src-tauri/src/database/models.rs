@@ -105,12 +105,17 @@ pub struct MeetingFollowup {
 ///
 /// Stored in the `status` column of `meeting_checkpoint_jobs` as a lowercase
 /// string. There is no `sent` state — checkpoints are internal-only.
+///
+/// `Empty` mirrors [`FollowupStatus::Empty`]: the pre-flight transcript
+/// quality check rejected the transcript, so no LLM call was made. The
+/// card renders a "nothing to pull out" message instead of an error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CheckpointJobStatus {
     Generating,
     Ready,
     Error,
+    Empty,
 }
 
 impl CheckpointJobStatus {
@@ -119,6 +124,7 @@ impl CheckpointJobStatus {
             CheckpointJobStatus::Generating => "generating",
             CheckpointJobStatus::Ready => "ready",
             CheckpointJobStatus::Error => "error",
+            CheckpointJobStatus::Empty => "empty",
         }
     }
 
@@ -127,6 +133,7 @@ impl CheckpointJobStatus {
             "generating" => Some(CheckpointJobStatus::Generating),
             "ready" => Some(CheckpointJobStatus::Ready),
             "error" => Some(CheckpointJobStatus::Error),
+            "empty" => Some(CheckpointJobStatus::Empty),
             _ => None,
         }
     }
