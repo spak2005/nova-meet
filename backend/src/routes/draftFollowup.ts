@@ -3,17 +3,26 @@ import { z } from 'zod';
 
 import { draftFollowup } from '../llm/openai.js';
 import { PROMPT_VERSION } from '../llm/prompt.js';
+import { isMeaningful } from '../transcriptQuality.js';
 
 /**
  * POST /v1/draft-followup
  *
  * Request body: { meetingId, title, transcript }
- * Response (200): { meetingId, promptVersion, draft: {...} }
+ * Response (200, drafted): { meetingId, promptVersion, draft: {...} }
+ * Response (200, empty):   { meetingId, promptVersion, empty: true }
  * Response (400): { error: 'invalid_request', issues: [...] }
  * Response (502): { error: 'llm_failed', message: '...' }
  *
  * Synchronous, non-streaming. The model call typically takes a few seconds;
  * the desktop app shows its own animation during the wait.
+ *
+ * Empty short-circuit: if the transcript fails the pre-flight quality
+ * check (silence / Whisper hallucinations / too short), we return
+ * `200 { empty: true }` without calling OpenAI. Defense-in-depth — the
+ * Rust desktop client already runs the same check before hitting us, so
+ * this branch mostly protects against third-party callers with the
+ * shared bearer token feeding in silent transcripts.
  */
 
 const DraftFollowupRequest = z.object({
@@ -44,6 +53,14 @@ draftFollowupRouter.post('/', async (c) => {
       },
       400,
     );
+  }
+
+  if (!isMeaningful(parsed.data.transcript)) {
+    return c.json({
+      meetingId: parsed.data.meetingId,
+      promptVersion: PROMPT_VERSION,
+      empty: true,
+    });
   }
 
   try {
