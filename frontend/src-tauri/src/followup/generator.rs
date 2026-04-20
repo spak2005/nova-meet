@@ -226,7 +226,15 @@ impl FollowupGenerator {
         if transcript.len() > MAX_TRANSCRIPT_CHARS {
             // Tail-bias the truncation: action items + decisions usually
             // happen toward the end of meetings, so we keep the end.
-            let start = transcript.len() - MAX_TRANSCRIPT_CHARS;
+            //
+            // Slicing a String by byte index panics if the index lands inside a
+            // multi-byte UTF-8 character (e.g. names like "José", accented place
+            // names, emoji). Walk backwards to the nearest char boundary before
+            // slicing so arbitrary transcript content is safe to truncate.
+            let mut start = transcript.len() - MAX_TRANSCRIPT_CHARS;
+            while !transcript.is_char_boundary(start) {
+                start -= 1;
+            }
             transcript = format!("[...transcript truncated...]\n{}", &transcript[start..]);
         }
 
