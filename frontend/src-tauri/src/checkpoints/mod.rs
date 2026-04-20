@@ -12,3 +12,4 @@
 //! with one feature can navigate the other without surprise.
 
 pub mod config;
+pub mod types;
