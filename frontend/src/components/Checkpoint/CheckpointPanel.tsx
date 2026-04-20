@@ -14,7 +14,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { ChevronUp, Loader2, X } from 'lucide-react';
+import { ChevronUp, Loader2, MicOff, X } from 'lucide-react';
 
 import { useCheckpoints } from '@/contexts/CheckpointContext';
 import { CheckpointItem } from './CheckpointItem';
@@ -83,6 +83,26 @@ export function CheckpointPanel() {
             {job?.errorMessage && (
               <p className="mt-1 text-xs text-gray-500">{job.errorMessage}</p>
             )}
+          </div>
+        )}
+
+        {/*
+          `empty` is distinct from `error`: the Rust pre-flight rejected
+          the transcript as non-meaningful (silence / Whisper
+          hallucinations / music only). We never called the LLM, so it's
+          not a failure — it's just nothing to pull out. Matches the tone
+          of FollowupEmpty.
+        */}
+        {status === 'empty' && (
+          <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-sm text-gray-600">
+            <MicOff className="h-5 w-5 text-gray-400" />
+            <p className="font-medium text-gray-700">
+              Nothing to pull out 😬
+            </p>
+            <p className="max-w-[280px] text-xs text-gray-500">
+              The meeting was too short or too quiet for me to spot any
+              next-steps.
+            </p>
           </div>
         )}
 
