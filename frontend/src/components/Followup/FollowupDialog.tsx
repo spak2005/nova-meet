@@ -17,7 +17,7 @@
  * mail leaves the draft untouched so the user can return to it.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   Dialog,
@@ -56,26 +56,37 @@ export function FollowupDialog() {
   const [recipients, setRecipients] = useState<FollowupRecipient[]>([]);
   const [bodyMarkdown, setBodyMarkdown] = useState('');
 
+  // ----- debounced auto-save ---------------------------------------------
+  //
+  // Any user edit flips a dirty flag; ~600ms later we push to the Rust
+  // update_followup command. Skipped while in generating/error/sent states
+  // or before we have a row.
+  //
+  // The dirty flag is flipped *only* by the onChange handlers below, never
+  // by the hydration effect. An earlier version flipped it in an effect on
+  // [subject, recipients, bodyMarkdown]; that effect also fired on the
+  // render caused by hydration itself, so every hydration immediately
+  // re-dirtied the buffer and scheduled a useless save round-trip.
+  const isDirtyRef = useRef(false);
+
   useEffect(() => {
     if (!followup) return;
     setSubject(followup.subject ?? '');
     setRecipients(followup.recipients);
     setBodyMarkdown(followup.bodyMarkdown ?? '');
-    // Reset the dirty flag whenever the persisted source-of-truth changes,
-    // so the next render isn't immediately treated as a user edit.
+    // Hydrated state mirrors the persisted row, so it's not "dirty" yet.
     isDirtyRef.current = false;
   }, [followup?.id, followup?.status]);
 
-  // ----- debounced auto-save ---------------------------------------------
-  //
-  // Any change to the local edit buffer flips a dirty flag; ~600ms after
-  // the user stops typing, we push to the Rust update_followup command.
-  // Skipped while in generating/error/sent states or before we have a row.
-  const isDirtyRef = useRef(false);
-
-  useEffect(() => {
+  const handleSubjectChange = useCallback((next: string) => {
+    setSubject(next);
     isDirtyRef.current = true;
-  }, [subject, recipients, bodyMarkdown]);
+  }, []);
+
+  const handleBodyChange = useCallback((next: string) => {
+    setBodyMarkdown(next);
+    isDirtyRef.current = true;
+  }, []);
 
   useEffect(() => {
     if (!followup || followup.status !== 'ready') return;
@@ -114,8 +125,8 @@ export function FollowupDialog() {
               subject={subject}
               bodyMarkdown={bodyMarkdown}
               actionItems={followup.actionItems}
-              onSubjectChange={setSubject}
-              onBodyChange={setBodyMarkdown}
+              onSubjectChange={handleSubjectChange}
+              onBodyChange={handleBodyChange}
             />
             <FollowupActions
               subject={subject}
