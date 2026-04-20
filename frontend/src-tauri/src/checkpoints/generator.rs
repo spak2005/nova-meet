@@ -17,6 +17,15 @@ use super::types::CheckpointsResponse;
 use crate::database::repositories::checkpoints::{
     CheckpointInput, CheckpointRepository,
 };
+use crate::transcript_quality;
+
+/// Three-way result of a generation attempt. `Empty` is distinct from
+/// the anyhow::Error path so the caller can flip the job row to the
+/// dedicated `empty` terminal state instead of a user-visible error.
+enum GenerationOutcome {
+    Items(CheckpointsResponse),
+    Empty,
+}
 
 /// Tauri event names. Kept as constants so frontend services can mirror them
 /// without typo risk.
@@ -113,9 +122,8 @@ impl CheckpointGenerator {
     }
 
     /// Emit `checkpoints-empty`. Called after the job row has been flipped
-    /// to the `empty` terminal state. Temporarily unused — wired into the
-    /// pre-flight path in a later commit.
-    #[allow(dead_code)]
+    /// to the `empty` terminal state by the pre-flight transcript-quality
+    /// check.
     fn emit_empty(&self, meeting_id: &str, job_id: &str) {
         let _ = self.app.emit(
             EVT_EMPTY,
@@ -145,7 +153,7 @@ impl CheckpointGenerator {
         let outcome = self.run_generation(meeting_id).await;
 
         match &outcome {
-            Ok(resp) => {
+            Ok(GenerationOutcome::Items(resp)) => {
                 let items: Vec<CheckpointInput> = resp
                     .items
                     .iter()
@@ -185,6 +193,36 @@ impl CheckpointGenerator {
 
                 self.emit_ready(meeting_id, &job_id, count);
             }
+            Ok(GenerationOutcome::Empty) => {
+                // Pre-flight rejected the transcript. Flip the job row to
+                // the dedicated `empty` terminal state and emit
+                // `checkpoints-empty` so the card renders a friendly
+                // "nothing to pull out" body (not an error body).
+                //
+                // Any stale item rows from a prior generation for this
+                // meeting are deleted so the empty state doesn't render
+                // with leftover checklist items.
+                if let Err(e) = CheckpointRepository::replace_checkpoints_for_meeting(
+                    &self.pool,
+                    meeting_id,
+                    &[],
+                )
+                .await
+                {
+                    log::error!(
+                        "[checkpoints] failed to clear items for {meeting_id} on empty outcome: {e:#}"
+                    );
+                }
+
+                if let Err(e) = CheckpointRepository::update_job_empty(&self.pool, &job_id).await
+                {
+                    log::error!(
+                        "[checkpoints] failed to flip job {job_id} to empty: {e:#}"
+                    );
+                }
+
+                self.emit_empty(meeting_id, &job_id);
+            }
             Err(e) => {
                 log::warn!("[checkpoints] generation failed for {meeting_id}: {e:#}");
                 let msg = format!("{e:#}");
@@ -204,8 +242,21 @@ impl CheckpointGenerator {
 
     /// Inner helper that does the proxy round-trip and returns the parsed
     /// response without touching the DB.
-    async fn run_generation(&self, meeting_id: &str) -> Result<CheckpointsResponse> {
+    ///
+    /// Pre-flight: if the concatenated transcript doesn't clear
+    /// `transcript_quality::is_meaningful` (silent recording, Whisper
+    /// hallucinations, etc.) we short-circuit with
+    /// `GenerationOutcome::Empty` and never call the proxy.
+    async fn run_generation(&self, meeting_id: &str) -> Result<GenerationOutcome> {
         let (title, transcript) = self.load_meeting_for_proxy(meeting_id).await?;
+
+        if !transcript_quality::is_meaningful(&transcript) {
+            log::info!(
+                "[checkpoints] skipping proxy call for {meeting_id}: transcript failed quality check ({} chars)",
+                transcript.chars().count()
+            );
+            return Ok(GenerationOutcome::Empty);
+        }
 
         let req = CheckpointsRequest {
             meeting_id: meeting_id.to_string(),
@@ -216,6 +267,7 @@ impl CheckpointGenerator {
         self.client
             .generate_with_retry(req)
             .await
+            .map(GenerationOutcome::Items)
             .context("calling proxy")
     }
 
