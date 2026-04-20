@@ -17,6 +17,7 @@
   "dependencies": {
     "@hono/node-server": "^1.13.0",
     "hono": "^4.6.0",
+    "hono-rate-limiter": "^0.5.3",
     "openai": "^4.70.0",
     "zod": "^3.23.0"
   },
