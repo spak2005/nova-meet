@@ -53,10 +53,6 @@ impl ProxyLlmClient {
         &self.base_url
     }
 
-    pub(crate) fn http(&self) -> &Client {
-        &self.http
-    }
-
     /// Same as [`draft_followup`], but retries the request once on transient
     /// failures (timeout, connect error, 5xx). Permanent failures (4xx, JSON
     /// parse, etc.) propagate immediately.
