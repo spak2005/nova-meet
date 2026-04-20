@@ -118,7 +118,8 @@ Response: `application/json`
 
 | Status | Body                                                                         |
 | ------ | ---------------------------------------------------------------------------- |
-| `200`  | `{ "meetingId", "promptVersion", "draft": {...} }`                           |
+| `200`  | `{ "meetingId", "promptVersion", "draft": {...} }` (draft produced)          |
+| `200`  | `{ "meetingId", "promptVersion", "empty": true }` (transcript non-meaningful — see below) |
 | `400`  | `{ "error": "invalid_request", "issues": [{ "path", "message" }] }`          |
 | `502`  | `{ "error": "llm_failed", "message": "..." }` (OpenAI call failed)           |
 
@@ -154,7 +155,8 @@ Response: `application/json`
 
 | Status | Body                                                                         |
 | ------ | ---------------------------------------------------------------------------- |
-| `200`  | `{ "meetingId", "promptVersion", "items": [...] }`                           |
+| `200`  | `{ "meetingId", "promptVersion", "items": [...] }` (items extracted)         |
+| `200`  | `{ "meetingId", "promptVersion", "empty": true }` (transcript non-meaningful — see below) |
 | `400`  | `{ "error": "invalid_request", "issues": [{ "path", "message" }] }`          |
 | `502`  | `{ "error": "llm_failed", "message": "..." }` (OpenAI call failed)           |
 
@@ -194,6 +196,28 @@ Generate the secret with `openssl rand -hex 32`. The same value must be baked
 into the desktop app at build time via `frontend/src-tauri/.env`. Rotating it
 is a coordinated action: change the Railway env var, ship a new desktop build,
 old builds will get 401s.
+
+### Empty-transcript short-circuit
+
+Both `/v1/draft-followup` and `/v1/checkpoints` run a pre-flight quality
+heuristic (`src/transcriptQuality.ts`) on the supplied transcript before
+calling OpenAI. If the transcript is obviously non-meaningful — silence,
+whitespace-only, known Whisper hallucinations (`[BLANK_AUDIO]`, `[MUSIC]`,
+bare `"you"`, `"Thanks for watching!"`, etc.), under 15 clean characters,
+or fewer than 4 distinct words — the request returns `200` with
+`{ empty: true }` **without** contacting OpenAI.
+
+This is defense-in-depth: the desktop app runs the same check in Rust
+before reaching the proxy, so in practice this branch only fires on
+third-party callers with the shared bearer token. It exists to protect
+the OpenAI spending cap from being drained on silent-meeting input
+regardless of which client is calling.
+
+Rejection thresholds and the hallucination list in `transcriptQuality.ts`
+**must** mirror the Rust module at
+`frontend/src-tauri/src/transcript_quality.rs`. Unit tests for the
+heuristic live on the Rust side (`cargo test transcript_quality`) and
+are the source of truth for behaviour parity.
 
 ## What this service is NOT (v0)
 
