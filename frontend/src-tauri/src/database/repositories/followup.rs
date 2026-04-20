@@ -126,6 +126,38 @@ impl FollowupRepository {
         Ok(result.rows_affected() > 0)
     }
 
+    /// Flip a follow-up to `empty` — the terminal state for meetings whose
+    /// transcript didn't clear the pre-flight quality check. No LLM call was
+    /// made, so there's no draft and no error message to store; the only
+    /// update is the status + updated_at.
+    ///
+    /// Returns `false` (and skips) when the row has already been replaced by
+    /// a newer generation run, to avoid overwriting fresher state (same
+    /// pattern as `update_followup_ready` / `update_followup_error`).
+    pub async fn update_followup_empty(
+        pool: &SqlitePool,
+        id: &str,
+    ) -> Result<bool, sqlx::Error> {
+        let now = Utc::now().to_rfc3339();
+
+        let result = sqlx::query(
+            r#"
+            UPDATE meeting_followups SET
+                status        = ?,
+                error_message = NULL,
+                updated_at    = ?
+            WHERE id = ?
+            "#,
+        )
+        .bind(FollowupStatus::Empty.as_str())
+        .bind(&now)
+        .bind(id)
+        .execute(pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
     /// Look up the (single) follow-up for a meeting. Returns `None` if no
     /// generation has ever been started for it.
     pub async fn get_by_meeting_id(
