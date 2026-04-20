@@ -29,6 +29,7 @@ import {
 import { useFollowup } from '@/contexts/FollowupContext';
 import type { FollowupRecipient } from '@/services/followupService';
 import { FollowupActions } from './FollowupActions';
+import { FollowupEmpty } from './FollowupEmpty';
 import { FollowupError } from './FollowupError';
 import { FollowupGenerating } from './FollowupGenerating';
 import { FollowupReady } from './FollowupReady';
@@ -147,6 +148,7 @@ export function FollowupDialog() {
             }}
           />
         )}
+        {status === 'empty' && <FollowupEmpty />}
       </DialogContent>
     </Dialog>
   );
