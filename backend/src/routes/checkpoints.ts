@@ -3,17 +3,23 @@ import { z } from 'zod';
 
 import { generateCheckpoints } from '../llm/checkpoints.js';
 import { CHECKPOINTS_PROMPT_VERSION } from '../llm/checkpointsPrompt.js';
+import { isMeaningful } from '../transcriptQuality.js';
 
 /**
  * POST /v1/checkpoints
  *
  * Request body: { meetingId, title, transcript }
- * Response (200): { meetingId, promptVersion, items: [...] }
+ * Response (200, items): { meetingId, promptVersion, items: [...] }
+ * Response (200, empty): { meetingId, promptVersion, empty: true }
  * Response (400): { error: 'invalid_request', issues: [...] }
  * Response (502): { error: 'llm_failed', message: '...' }
  *
  * Synchronous, non-streaming. This call is deliberately cheap so the desktop
  * app can auto-fire it on every meeting stop without a user gesture.
+ *
+ * Empty short-circuit: if the transcript fails the pre-flight quality
+ * check (silence / Whisper hallucinations / too short), we return
+ * `200 { empty: true }` without calling OpenAI. Mirrors /v1/draft-followup.
  */
 
 const CheckpointsRequest = z.object({
@@ -44,6 +50,14 @@ checkpointsRouter.post('/', async (c) => {
       },
       400,
     );
+  }
+
+  if (!isMeaningful(parsed.data.transcript)) {
+    return c.json({
+      meetingId: parsed.data.meetingId,
+      promptVersion: CHECKPOINTS_PROMPT_VERSION,
+      empty: true,
+    });
   }
 
   try {
