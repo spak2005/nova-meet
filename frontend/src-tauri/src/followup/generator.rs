@@ -16,6 +16,11 @@ use crate::database::repositories::followup::FollowupRepository;
 pub const EVT_GENERATING: &str = "followup-generating";
 pub const EVT_READY: &str = "followup-ready";
 pub const EVT_ERROR: &str = "followup-error";
+/// Emitted when the pre-flight transcript-quality check rejected the
+/// transcript, so no LLM call was made. Distinct from `EVT_ERROR` so the
+/// frontend can render a friendly "no speech captured" state instead of
+/// a failure state.
+pub const EVT_EMPTY: &str = "followup-empty";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,6 +42,16 @@ struct ErrorPayload<'a> {
     meeting_id: &'a str,
     followup_id: &'a str,
     message: &'a str,
+}
+
+/// Payload for `followup-empty`. Intentionally minimal — the frontend just
+/// needs to know "which draft flipped to empty" to update its UI; there's
+/// no error message or draft body to carry.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EmptyPayload<'a> {
+    meeting_id: &'a str,
+    followup_id: &'a str,
 }
 
 /// Per-meeting follow-up generation orchestrator. Construct one per app
@@ -99,6 +114,21 @@ impl FollowupGenerator {
                 meeting_id,
                 followup_id,
                 message,
+            },
+        );
+    }
+
+    /// Emit `followup-empty`. Called after the DB row has been flipped to
+    /// the `empty` terminal state by the pre-flight transcript-quality
+    /// check. Unused until commit 9 wires the check in — declared now so
+    /// the event contract (name + payload) is defined in one commit.
+    #[allow(dead_code)]
+    fn emit_empty(&self, meeting_id: &str, followup_id: &str) {
+        let _ = self.app.emit(
+            EVT_EMPTY,
+            EmptyPayload {
+                meeting_id,
+                followup_id,
             },
         );
     }
