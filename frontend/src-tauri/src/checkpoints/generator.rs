@@ -23,6 +23,11 @@ use crate::database::repositories::checkpoints::{
 pub const EVT_GENERATING: &str = "checkpoints-generating";
 pub const EVT_READY: &str = "checkpoints-ready";
 pub const EVT_ERROR: &str = "checkpoints-error";
+/// Emitted when the pre-flight transcript-quality check rejected the
+/// transcript, so no LLM call was made. Distinct from `EVT_ERROR` so the
+/// checkpoint card can render a friendly "nothing to pull out" state
+/// instead of a failure state.
+pub const EVT_EMPTY: &str = "checkpoints-empty";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,6 +50,16 @@ struct ErrorPayload<'a> {
     meeting_id: &'a str,
     job_id: &'a str,
     message: &'a str,
+}
+
+/// Payload for `checkpoints-empty`. Intentionally minimal — the frontend
+/// just needs to know which job flipped to empty to update its UI; there
+/// are no items or error message to carry.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EmptyPayload<'a> {
+    meeting_id: &'a str,
+    job_id: &'a str,
 }
 
 /// Per-meeting checkpoint generation orchestrator. Construct one per app
@@ -93,6 +108,20 @@ impl CheckpointGenerator {
                 meeting_id,
                 job_id,
                 message,
+            },
+        );
+    }
+
+    /// Emit `checkpoints-empty`. Called after the job row has been flipped
+    /// to the `empty` terminal state. Temporarily unused — wired into the
+    /// pre-flight path in a later commit.
+    #[allow(dead_code)]
+    fn emit_empty(&self, meeting_id: &str, job_id: &str) {
+        let _ = self.app.emit(
+            EVT_EMPTY,
+            EmptyPayload {
+                meeting_id,
+                job_id,
             },
         );
     }
