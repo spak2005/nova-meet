@@ -1,27 +1,27 @@
-# Contributing to Meeting Minutes Updates
+# Contributing to Nova
 
-Thank you for your interest in contributing to Meetily! This document provides guidelines and instructions for contributing to this project.
+Thank you for your interest in contributing to Nova. This document covers the workflow, expectations, and PR process for changes to the desktop app (`frontend/`) and the optional OpenAI proxy (`backend/`).
 
-## Development Workflow
+## Development workflow
 
-### Branch Strategy
+### Branch strategy
 
-- `main` - Production branch
-- `devtest` - Development and testing branch
+- `main` — production branch
+- `devtest` — development and testing branch
 - Feature branches should be created from `devtest`
 
-### Getting Started
+### Getting started
 
-1. Fork the repository
+1. Fork the repository on GitHub.
 2. Clone your fork:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/meeting-minutes.git
+   git clone https://github.com/YOUR_USERNAME/<this-repo>.git
    ```
-3. Add the original repository as upstream:
+3. Add the upstream remote:
    ```bash
-   git remote add upstream https://github.com/Zackriya-Solutions/meeting-minutes.git
+   git remote add upstream https://github.com/<upstream-owner>/<this-repo>.git
    ```
-4. Create a new branch from `devtest`:
+4. Create a feature branch from `devtest`:
    ```bash
    git checkout devtest
    git pull upstream devtest
