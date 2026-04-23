@@ -1,234 +1,176 @@
-# Bluetooth Headphone Playback Notice
+# Bluetooth headphone playback notice
 
-## Important Information for Recording Review
+## For users reviewing recordings
 
-When **reviewing recordings** in Meetily, we recommend using **computer speakers** or **wired headphones** rather than Bluetooth headphones for accurate playback.
+When reviewing Nova recordings, use **computer speakers** or **wired headphones** rather than Bluetooth for accurate playback. Nova detects Bluetooth output devices at playback time and surfaces this warning in-app via the `BluetoothPlaybackWarning` component.
 
 ---
 
-## The Issue
+## The issue
 
-Recordings may sound **distorted, sped up, or have clarity issues** when played through Bluetooth headphones, even though the recording file itself is perfectly fine.
+Recordings may sound distorted, sped up, or unusually pitched when played through Bluetooth headphones, even though the recording file itself is fine.
 
 ### Symptoms
+
 - Audio plays too fast or too slow
-- Voice sounds higher/lower pitched than normal
-- Quality seems degraded or "chipmunk-like"
-- **Different Bluetooth devices cause different playback speeds**
+- Voices sound higher- or lower-pitched than normal
+- Overall quality sounds degraded or "chipmunk-like"
+- Different Bluetooth devices produce different playback speeds
 
-### What's Actually Happening
-**Your recording is fine!** The issue occurs during **playback**, not recording.
+### What is actually happening
+
+**Your recording is fine.** The issue is on the playback side, not the record side.
 
 ---
 
-## Technical Explanation
+## Technical explanation
 
-### Why This Happens
-
-1. **Meetily records at 48kHz** (professional audio standard)
-2. **Bluetooth headphones use various sample rates**: 8kHz, 16kHz, 24kHz, 44.1kHz, or 48kHz
-3. **macOS resamples audio** when sending 48kHz content to Bluetooth devices
-4. **Resampling can fail** if macOS:
+1. Nova records at **48 kHz** (professional audio standard).
+2. Bluetooth headphones use various sample rates: 8 kHz, 16 kHz, 24 kHz, 44.1 kHz, or 48 kHz.
+3. macOS resamples audio when sending 48 kHz content to Bluetooth devices.
+4. That resampling can misbehave if macOS:
    - Negotiates the wrong Bluetooth codec (SBC vs AAC vs LDAC)
-   - Misidentifies the device's playback capability
-   - Uses low-quality resampling for power efficiency
+   - Misidentifies the device's actual playback capability
+   - Drops to low-quality resampling to save power
 
-### Device-Specific Behavior
+### Device-specific behavior
 
-Different Bluetooth headphones report different capabilities:
+| Device type | Typical playback rate | Result when playing 48 kHz |
+| ----------- | --------------------- | -------------------------- |
+| Sony WH-1000XM4 | 16 - 44.1 kHz (varies) | May sound 1.5 - 3x faster |
+| AirPods Pro | 24 kHz or 48 kHz | Usually OK, but varies |
+| Cheap BT headsets | 8 - 16 kHz | Often sounds very fast |
+| High-end BT (LDAC) | 44.1 - 48 kHz | Usually works |
 
-| Device Type | Typical Playback Rate | Result When Playing 48kHz |
-|------------|----------------------|---------------------------|
-| Sony WH-1000XM4 | 16-44.1kHz (varies) | May sound 1.5-3x faster |
-| AirPods Pro | 24kHz or 48kHz | Usually OK, but can vary |
-| Cheap BT Headset | 8-16kHz | Often sounds very fast |
-| High-end BT (LDAC) | 44.1-48kHz | Usually works correctly |
-
-The rate depends on:
-- **Bluetooth profile** (A2DP for music vs HFP for calls)
-- **Active codec** (SBC, AAC, aptX, LDAC)
-- **Battery mode** (power-saving modes may reduce quality)
-- **macOS version** and audio driver quirks
+Final rate depends on Bluetooth profile (A2DP vs HFP), active codec (SBC, AAC, aptX, LDAC), battery mode, and macOS audio driver quirks.
 
 ---
 
-## Solution: Use Computer Speakers
+## Recommended setup
 
-### For Accurate Review
+Good for playback review:
 
-✅ **Computer speakers** (built-in or external)
-✅ **Wired headphones** (3.5mm jack or USB)
-✅ **High-quality DAC** (digital audio converter)
+- Computer speakers (built-in or external)
+- Wired headphones (3.5 mm jack or USB)
+- External DAC
 
-❌ **Bluetooth headphones** (for reviewing recordings)
-❌ **Bluetooth speakers** (same resampling issues)
+Avoid for playback review:
 
-### Bluetooth Headphones Are Fine For
+- Bluetooth headphones
+- Bluetooth speakers
 
-- ✅ **Recording** (microphone input) - We handle sample rate conversion correctly
-- ✅ **Live monitoring** during recording - macOS handles real-time audio
-- ✅ **General computer use** - Normal audio playback
-- ❌ **Reviewing Meetily recordings** - Use wired/speakers instead
+Bluetooth is fine for:
+
+- Recording through a Bluetooth microphone (Nova handles the resample correctly)
+- Live monitoring during a meeting
+- Normal computer use
 
 ---
 
-## Verification Steps
+## Verifying your recording is fine
 
-To confirm your recording is actually fine:
-
-1. **Play recording through computer speakers**
-   - If it sounds normal → Recording is good, BT playback is the issue ✅
-   - If it still sounds wrong → May be a different issue ❌
-
-2. **Check file properties**
+1. Play the recording through your computer's speakers. If it sounds normal, the file is good and the Bluetooth stack is the problem.
+2. Check the file metadata:
    ```bash
-   # In terminal:
-   ffprobe path/to/recording/audio.mp4
+   ffprobe path/to/recording.mp4
    ```
-   Should show:
-   - `sample_rate=48000` ✅
-   - `channels=1` ✅
-   - `codec_name=aac` ✅
-
-3. **Try different playback devices**
-   - Computer speakers: Should sound normal
-   - Wired headphones: Should sound normal
-   - Bluetooth device A: Might sound wrong
-   - Bluetooth device B: Might sound differently wrong
+   You should see `sample_rate=48000`, `channels=1`, `codec_name=aac`.
+3. Try multiple playback devices. If different Bluetooth devices produce different amounts of wrongness, it is definitively a playback issue.
 
 ---
 
-## Why We Don't "Fix" This
+## Why Nova doesn't try to "fix" this
 
-### This is Not a Meetily Bug
+This is a macOS Bluetooth audio stack limitation, not a Nova bug:
 
-The issue is in **macOS's Bluetooth audio stack**, not in Meetily's recording engine.
+- Recordings play perfectly through wired outputs
+- File metadata confirms correct 48 kHz encoding
+- Other professional audio apps behave the same way (Logic Pro, Audacity, GarageBand all recommend wired monitoring)
 
-**Evidence:**
-- Recordings play perfectly on computer speakers
-- File metadata shows correct 48kHz encoding
-- Other professional audio apps have the same limitation
-- Issue varies by Bluetooth device (different devices = different problems)
-
-### Industry Standard Practice
-
-Professional audio software **always** recommends:
-- Monitor through studio monitors (speakers) or wired headphones
-- Avoid Bluetooth for critical listening
-- Use wired connections for audio work
-
-Examples:
-- **Logic Pro X**: Warns against BT monitoring
-- **Audacity**: Recommends wired headphones
-- **GarageBand**: Disables BT for recording/monitoring
+Industry standard practice is to monitor critical audio through speakers or wired headphones, never Bluetooth.
 
 ---
 
 ## Workarounds
 
-### Option 1: Use Computer Speakers (Recommended)
-**Best**: Most accurate, no resampling issues
+### Use computer speakers (recommended)
 
-### Option 2: Export at Different Sample Rate
-If you **must** use Bluetooth for playback:
+Most accurate, no resampling issues.
 
-1. **Export recording** at lower sample rate (future feature)
-2. **Transcode manually** using ffmpeg:
-   ```bash
-   ffmpeg -i audio.mp4 -ar 44100 audio_44k.mp4
-   ```
-3. **Try 44.1kHz** (better BT compatibility than 48kHz)
+### Transcode for Bluetooth playback
 
-### Option 3: Use High-Quality Bluetooth
-Devices with **LDAC** or **aptX HD** codecs:
-- Sony WH-1000XM5 (LDAC mode)
-- Sennheiser Momentum 4
-- Some high-end Bose models
+If you must listen on Bluetooth, re-encode to 44.1 kHz (better Bluetooth compatibility than 48 kHz):
 
-These handle 48kHz better (but still not perfect).
+```bash
+ffmpeg -i recording.mp4 -ar 44100 recording_44k.mp4
+```
+
+### Use high-quality Bluetooth
+
+LDAC or aptX HD devices (Sony WH-1000XM5 in LDAC mode, Sennheiser Momentum 4, some high-end Bose) handle 48 kHz better, though they are still not perfect.
 
 ---
 
-## Technical Details for Developers
+## Technical details for developers
 
-### Sample Rate Chain
+### Sample rate chain
 
 ```
-Recording Pipeline:
-  Microphone (16kHz) → Resample to 48kHz → Pipeline (48kHz)
-  System Audio (48kHz) → No resampling → Pipeline (48kHz)
-  Mixed Audio (48kHz) → Encode → File (48kHz AAC)
+Recording pipeline:
+  Microphone (16 kHz)  -> resample to 48 kHz -> pipeline (48 kHz)
+  System audio (48 kHz) -> no resampling     -> pipeline (48 kHz)
+  Mixed audio (48 kHz)                       -> encode -> file (48 kHz AAC)
 
-Playback (Computer Speakers):
-  File (48kHz) → macOS CoreAudio → Speakers (48kHz) ✅
+Playback (computer speakers):
+  File (48 kHz) -> macOS CoreAudio -> speakers (48 kHz)     OK
 
 Playback (Bluetooth):
-  File (48kHz) → macOS CoreAudio → Bluetooth Stack → Resample → BT Device (16-48kHz) ⚠️
-                                                      ↑
-                                                This step can fail!
+  File (48 kHz) -> macOS CoreAudio -> BT stack -> resample -> BT device (16-48 kHz)
+                                                   ^ this step can fail
 ```
 
-### Why macOS Resampling Fails
+### Why macOS resampling fails
 
-1. **Codec negotiation**: BT device claims 48kHz support but actually uses 16kHz
-2. **Profile switching**: Device switches from A2DP (music) to HFP (call) mid-playback
-3. **Power management**: macOS downsamples to save battery
-4. **Driver bugs**: CoreAudio → Bluetooth handoff has known issues
+1. **Codec negotiation** — device claims 48 kHz but actually decodes at 16 kHz.
+2. **Profile switching** — device flips from A2DP to HFP mid-playback.
+3. **Power management** — macOS drops sample rate to save battery.
+4. **Driver bugs** — known issues in the CoreAudio to Bluetooth handoff.
 
-### Apple's Documentation
-
-From [Apple Technical Note TN2321](https://developer.apple.com/library/archive/technotes/tn2321/):
-> "Bluetooth audio devices may report supported sample rates that differ from
-> their actual playback rates. Applications should not rely on Bluetooth
-> devices for accurate audio monitoring."
+Apple [TN2321](https://developer.apple.com/library/archive/technotes/tn2321/): "Bluetooth audio devices may report supported sample rates that differ from their actual playback rates. Applications should not rely on Bluetooth devices for accurate audio monitoring."
 
 ---
 
 ## FAQ
 
-### Q: Will this be fixed in a future update?
-**A**: This is a macOS/Bluetooth limitation, not a Meetily bug. We've correctly recorded at 48kHz.
+**Will this be fixed in a future Nova release?**
+This is a macOS / Bluetooth limitation, not something Nova can correct. Nova records correctly at 48 kHz.
 
-### Q: Why not record at 16kHz if that's what Bluetooth uses?
-**A**: Because:
-1. System audio is 48kHz (can't be changed)
-2. 48kHz is professional quality (16kHz is phone-call quality)
-3. Most users play back on computer speakers
-4. Recording at 16kHz would degrade quality for 95% of users
+**Why not just record at 16 kHz to match Bluetooth?**
+System audio ships at 48 kHz, professional quality is 48 kHz, and most users play back over computer speakers. Dropping to 16 kHz would degrade recordings for the 95% of users who never hit this problem.
 
-### Q: Can you detect my Bluetooth device and warn me?
-**A**: Yes! Meetily now shows a warning when Bluetooth headphones are active during playback.
+**Can Nova detect my Bluetooth device and warn me?**
+Yes. The in-app `BluetoothPlaybackWarning` component triggers a warning when Bluetooth output is active during playback.
 
-### Q: Does this affect recording quality?
-**A**: **No**. Recording quality is perfect. Only **playback** through Bluetooth has issues.
+**Does this affect recording quality?**
+No. Only Bluetooth playback is affected.
 
-### Q: What about AirPods? They're supposed to be high quality.
-**A**: AirPods handle 48kHz better than most BT devices, but can still have issues depending on:
-- Codec negotiation (AAC vs SBC)
-- Battery level (power-saving mode)
-- Connection quality (Bluetooth interference)
-- macOS audio driver quirks
+**What about AirPods?**
+AirPods handle 48 kHz better than most, but can still have issues depending on codec negotiation, battery level, interference, and macOS driver state.
 
 ---
 
 ## Summary
 
-✅ **Recordings are perfect** - 48kHz, high quality
-✅ **Computer playback works** - Use speakers or wired headphones
-⚠️ **Bluetooth playback may sound wrong** - macOS resampling issue
-✅ **Recording through BT mic works** - We handle resampling correctly
+- Recordings are fine — 48 kHz, high quality.
+- Computer playback works — use speakers or wired headphones.
+- Bluetooth playback may sound wrong — macOS resampling issue.
+- Bluetooth microphone recording works — Nova handles the resample correctly.
 
-**Bottom line**: Review your recordings through computer speakers, not Bluetooth headphones.
-
----
-
-## Related Documentation
-
-- [AIRPODS_BLUETOOTH_FIX.md](AIRPODS_BLUETOOTH_FIX.md) - Bluetooth device reconnection handling
-- [BLUETOOTH_SAMPLE_RATE_FIX.md](BLUETOOTH_SAMPLE_RATE_FIX.md) - Microphone sample rate resampling
-- [Apple Technical Note TN2321](https://developer.apple.com/library/archive/technotes/tn2321/) - Bluetooth Audio Best Practices
+Bottom line: review recordings through computer speakers, not Bluetooth headphones.
 
 ---
 
-**Last Updated**: October 10, 2025
-**Applies To**: Meetily v0.0.5+ on macOS
+## References
+
+- [Apple Technical Note TN2321](https://developer.apple.com/library/archive/technotes/tn2321/) — Bluetooth audio best practices
+- [frontend/src/components/BluetoothPlaybackWarning.tsx](frontend/src/components/BluetoothPlaybackWarning.tsx) — in-app warning component
