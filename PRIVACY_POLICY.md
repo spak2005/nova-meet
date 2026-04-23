@@ -1,75 +1,76 @@
-# Meetily Privacy Policy
+# Nova privacy policy
 
-*Last updated: [Current Date]*
+*Last updated: the current release.*
 
-## Our Privacy-First Commitment
+Nova is a local-first meeting assistant. Most of what the app does happens on your device and never leaves it. Two specific post-meeting features optionally call an OpenAI-backed proxy; those are documented explicitly below so you can decide whether to use them.
 
-Meetily is built on the principle that your meeting data should remain private and under your control. This privacy policy explains how we handle data in our open-source meeting assistant.
+## What stays on your device
 
-## Data Processing Philosophy
+- **Audio capture** — microphone and system audio, continuously, during a recording.
+- **Audio recordings** — the final mixed file written to `~/Movies/nova-recordings` (macOS), `~/Music/nova-recordings` (Windows), or `~/Documents/nova-recordings` (Linux), overridable in preferences.
+- **Whisper transcription** — performed entirely in-process by Whisper.cpp running on your CPU or GPU. Whisper models are downloaded once from Hugging Face on first use and cached locally.
+- **Transcripts, meeting titles, checkpoints, and follow-up drafts** — stored in a local SQLite database at `~/Library/Application Support/Nova/` (macOS), `%APPDATA%\Nova\` (Windows), or `~/.config/Nova/` (Linux).
+- **Settings, audio preferences, recording metadata** — local SQLite.
 
-### Local-First Processing
-- **Meeting transcription**: Processed entirely on your device using local Whisper models
-- **Audio recordings**: Never transmitted to external servers
-- **Meeting content**: Remains on your infrastructure
-- **AI summaries**: Generated locally or through your chosen LLM provider
+None of the above is transmitted to Nova, its authors, or any third party.
 
-### Your Data Ownership
-- You own all meeting data, transcripts, and recordings
-- Data is stored locally on your device
-- No vendor lock-in - export your data anytime
-- Complete control over data retention and deletion
+## Optional network traffic
 
-## Third-Party Services
+### Checkpoints and drafted follow-ups (opt-in)
 
-### LLM Providers (Optional)
-If you choose to use external LLM providers:
-- **Anthropic Claude**: Subject to Anthropic's privacy policy
-- **Groq**: Subject to Groq's privacy policy
-- **Local Ollama**: Processed entirely on your device
+Nova can generate structured meeting checkpoints and a drafted follow-up email at the end of a meeting. Because small local models don't yet match frontier models on this task, these two features call an OpenAI-backed proxy ([backend/](backend/) in this repo, deployed as `vra-agent-backend`).
 
-## Your Privacy Rights
+What is sent when you use these features:
 
-### Data Control
-- **Access**: View all data stored locally on your device
-- **Export**: Export your data in standard formats
-- **Delete**: Remove all data from your device
+- `meetingId` — an opaque identifier the server does not interpret
+- `title` — the meeting title you provided
+- `transcript` — the text transcript of the meeting
 
+What is **not** sent:
 
-## Data Security
+- Audio of any kind
+- Raw recording files
+- Account information, user identifiers, device identifiers
+- Any data from meetings you did not explicitly generate checkpoints or follow-ups for
 
-### Local Security
-- Data encrypted at rest using your device's security features
-- No transmission of sensitive meeting data
-- Standard file system permissions protect your data
+The proxy is **stateless**: it validates a bearer token, checks rate limits, forwards the request to OpenAI, and returns the model's structured response. It does not persist transcripts, meeting titles, or drafts. See [backend/README.md](backend/README.md) for the full contract.
 
-### Open Source Transparency
-- Full source code available for security review
-- Community-audited privacy implementations
-- No hidden data collection or tracking
+Defense in depth: both the desktop client and the proxy run a local quality heuristic that short-circuits obviously empty or hallucinated transcripts before any network call is made.
 
-## Changes to This Policy
+### How to avoid the proxy entirely
 
-We will notify users of any material changes to this privacy policy through:
-- Updates to this document in our GitHub repository
-- Release notes for application updates
-- In-app notifications for significant privacy changes
+- Don't use the Checkpoints or Follow-up features.
+- Build Nova from source without `VRA_AGENT_BACKEND_URL` / `VRA_AGENT_API_SECRET` set — the affected features then fail at call time and the rest of the app continues to work normally.
 
-## Contact Us
+### Third-party policies
 
-For privacy-related questions or concerns:
-- **GitHub Issues**: [Create an issue](https://github.com/Zackriya-Solutions/meeting-minutes/issues)
-- **Email**: [Contact form](https://www.zackriya.com/service-interest-form/)
-- **Community**: [Discord](https://discord.gg/crRymMQBFH)
+When you use the checkpoints / follow-up features, your transcript is processed by OpenAI under OpenAI's terms. Review [OpenAI's privacy policy](https://openai.com/policies/privacy-policy) for details on their handling.
 
-## Open Source Commitment
+### Crash reporting, telemetry, analytics
 
-As an open-source project under MIT license, you can:
-- Review our complete privacy implementation
-- Modify data handling to meet your requirements
-- Deploy entirely on your own infrastructure
-- Contribute to privacy improvements
+Nova ships with none of these. The binary does not phone home, does not collect usage statistics, and does not send crash dumps.
 
----
+## Your data, your control
 
-*This privacy policy applies to Meetily v0.0.5 and later versions. For enterprise deployments, additional privacy controls may be available.*
+- **Access** — all data is readable on disk at the paths listed above.
+- **Export** — transcripts and meeting metadata can be exported from inside the app.
+- **Delete** — delete a meeting inside the app, or remove the SQLite database and the `nova-recordings` folder.
+- **Own** — you own all recordings, transcripts, and derived artifacts. MIT-licensed source means you can inspect, fork, and run your own build.
+
+## Security
+
+- Data is stored using standard filesystem permissions for your user account.
+- No sensitive recording data is transmitted in the local-only flow.
+- For the proxy flow, requests travel over HTTPS and are gated by a shared bearer token baked into the desktop binary at build time.
+
+## Changes to this policy
+
+Material changes will be documented in this file, in release notes, and when relevant surfaced in the app.
+
+## Contact
+
+- **Issues**: file a GitHub issue in this repository.
+
+## Open source
+
+Nova is MIT-licensed. You can read the full source, modify data handling to fit your requirements, and deploy your own proxy if you want to replace OpenAI with another provider — the endpoint contract is documented in [backend/README.md](backend/README.md).
