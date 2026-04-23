@@ -1,131 +1,151 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code (claude.ai/code) when working in this repository.
 
-## Project Overview
+## Project overview
 
-**Meetily** is a privacy-first AI meeting assistant that captures, transcribes, and summarizes meetings entirely on local infrastructure. It is a self-contained Tauri desktop application.
+**Nova** is a privacy-first AI meeting assistant. It is a self-contained Tauri 2 desktop app that records meetings, transcribes them with a local Whisper.cpp engine, and stores everything in a local SQLite database. Two post-meeting features (checkpoints, follow-up email drafts) call an optional OpenAI-backed proxy that lives in [backend/](backend/) of this repo.
 
-### Key Technology Stack
-- **Desktop App**: Tauri 2.x (Rust) + Next.js 14 + React 18
-- **Audio Processing**: Rust (cpal, whisper-rs, professional audio mixing)
-- **Transcription**: Whisper.cpp (local, GPU-accelerated)
-- **Data Storage**: SQLite (via sqlx, embedded in the app)
-- **LLM Integration**: Ollama (local)
+### Key technology stack
 
-## Essential Development Commands
+- **Desktop app**: Tauri 2.x (Rust) + Next.js 14 + React 18
+- **Audio**: Rust (`cpal`, `whisper-rs`, custom pipeline with RMS-based mixing and VAD)
+- **Transcription**: Whisper.cpp, GPU-accelerated (Metal / CoreML / CUDA / Vulkan / HIPBlas / OpenBLAS)
+- **Storage**: SQLite via `sqlx`, embedded in the app
+- **Optional cloud proxy**: Node 20 + Hono, deployed on Railway, calls OpenAI
 
-### Frontend Development (Tauri Desktop App)
+## Essential development commands
 
-**Location**: `/frontend`
+### Frontend (Tauri desktop app)
+
+Location: `frontend/`
 
 ```bash
-# macOS Development
-./clean_run.sh              # Clean build and run with info logging
-./clean_run.sh debug        # Run with debug logging
-./clean_build.sh            # Production build
+# macOS
+./clean_run.sh              # dev, RUST_LOG=info
+./clean_run.sh debug        # dev, RUST_LOG=debug
+./clean_build.sh            # production
 
-# Windows Development
-clean_run_windows.bat       # Clean build and run
-clean_build_windows.bat     # Production build
+# Windows
+clean_run_windows.bat
+clean_build_windows.bat
 
-# Manual Commands
-pnpm install                # Install dependencies
+# Manual
+pnpm install
 pnpm run dev                # Next.js dev server (port 3118)
-pnpm run tauri:dev          # Full Tauri development mode
-pnpm run tauri:build        # Production build
+pnpm run tauri:dev          # full Tauri dev
+pnpm run tauri:build        # production
 
-# GPU-Specific Builds (for testing acceleration)
-pnpm run tauri:dev:metal    # macOS Metal GPU
-pnpm run tauri:dev:cuda     # NVIDIA CUDA
-pnpm run tauri:dev:vulkan   # AMD/Intel Vulkan
-pnpm run tauri:dev:cpu      # CPU-only (no GPU)
+# GPU-specific
+pnpm run tauri:dev:metal    # macOS Metal
+pnpm run tauri:dev:coreml   # macOS CoreML on top of Metal
+pnpm run tauri:dev:cuda     # NVIDIA
+pnpm run tauri:dev:vulkan   # AMD / Intel
+pnpm run tauri:dev:hipblas  # AMD ROCm
+pnpm run tauri:dev:openblas # CPU-optimized BLAS
+pnpm run tauri:dev:cpu      # CPU-only
+
+# Linux auto-detect
+./dev-gpu.sh
+./build-gpu.sh
 ```
 
-**Available Whisper Models**: `tiny`, `tiny.en`, `base`, `base.en`, `small`, `small.en`, `medium`, `medium.en`, `large-v1`, `large-v2`, `large-v3`, `large-v3-turbo`
+**Supported Whisper models**: `tiny`, `tiny.en`, `base`, `base.en`, `small`, `small.en`, `medium`, `medium.en`, `large-v1`, `large-v2`, `large-v3`, `large-v3-turbo`.
 
-### Service Endpoints
-- **Frontend Dev**: http://localhost:3118
+### Backend (optional OpenAI proxy)
 
-## High-Level Architecture
+Location: `backend/`
 
-### System Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                    Tauri Desktop App (Self-Contained)            │
-│  ┌──────────────────┐  ┌─────────────────┐  ┌────────────────┐ │
-│  │   Next.js UI     │  │  Rust Core      │  │ Whisper Engine │ │
-│  │  (React/TS)      │←→│  (Audio + IPC)  │←→│  (Local STT)   │ │
-│  └──────────────────┘  └─────────────────┘  └────────────────┘ │
-│         ↑ Tauri Events    ↑ Audio Pipeline     ↑ GPU-Accel     │
-│                           │                                     │
-│                    ┌──────┴──────┐                              │
-│                    │   SQLite    │                              │
-│                    │ (Meetings)  │                              │
-│                    └─────────────┘                              │
-└─────────────────────────────────────────────────────────────────┘
+```bash
+cd backend
+npm install
+cp .env.example .env        # fill OPENAI_API_KEY and VRA_AGENT_API_SECRET
+npm run dev                 # tsx watch on http://localhost:8787
 ```
 
-### Audio Processing Pipeline (Critical Understanding)
+See [backend/README.md](backend/README.md) for the full API contract.
 
-The audio system has **two parallel paths** with different purposes:
+### Service endpoints
 
-```
-Raw Audio (Mic + System)
-         ↓
-┌────────────────────────────────────────────────────────────┐
-│              Audio Pipeline Manager                         │
-│  (frontend/src-tauri/src/audio/pipeline.rs)                │
-└─────────────┬──────────────────────────┬───────────────────┘
-              ↓                          ↓
-    ┌─────────────────┐        ┌─────────────────────┐
-    │ Recording Path  │        │ Transcription Path  │
-    │ (Pre-mixed)     │        │ (VAD-filtered)      │
-    └─────────────────┘        └─────────────────────┘
-              ↓                          ↓
-    RecordingSaver.save()      WhisperEngine.transcribe()
-```
+- Frontend dev: http://localhost:3118
+- Backend dev (optional): http://localhost:8787
 
-**Key Insight**: The pipeline performs **professional audio mixing** (RMS-based ducking, clipping prevention) for recording, while simultaneously applying **Voice Activity Detection (VAD)** to send only speech segments to Whisper for transcription.
-
-### Audio Device Modularization (Recently Completed)
-
-**Context**: The audio system was refactored from a monolithic 1028-line `core.rs` file into focused modules. See [AUDIO_MODULARIZATION_PLAN.md](AUDIO_MODULARIZATION_PLAN.md) for details.
+## High-level architecture
 
 ```
-audio/
-├── devices/                    # Device discovery and configuration
-│   ├── discovery.rs           # list_audio_devices, trigger_audio_permission
-│   ├── microphone.rs          # default_input_device
-│   ├── speakers.rs            # default_output_device
-│   ├── configuration.rs       # AudioDevice types, parsing
-│   └── platform/              # Platform-specific implementations
-│       ├── windows.rs         # WASAPI logic (~200 lines)
-│       ├── macos.rs           # ScreenCaptureKit logic
-│       └── linux.rs           # ALSA/PulseAudio logic
-├── capture/                   # Audio stream capture
-│   ├── microphone.rs          # Microphone capture stream
-│   ├── system.rs              # System audio capture stream
-│   └── core_audio.rs          # macOS ScreenCaptureKit integration
-├── pipeline.rs                # Audio mixing and VAD processing
-├── recording_manager.rs       # High-level recording coordination
-├── recording_commands.rs      # Tauri command interface
-└── recording_saver.rs         # Audio file writing
+Tauri desktop app (self-contained)
+  Next.js UI  <->  Rust core  <->  Whisper.cpp
+         Tauri events / invoke      GPU-accelerated
+                      |
+                   SQLite (meetings, transcripts, checkpoints, follow-ups)
+                      |
+                  (opt-in)
+                      |
+                      v
+              vra-agent-backend (Hono, stateless)
+                      |
+                      v
+                 OpenAI API
 ```
 
-**When working on audio features**:
-- Device detection issues → `devices/discovery.rs` or `devices/platform/{windows,macos,linux}.rs`
-- Microphone/speaker problems → `devices/microphone.rs` or `devices/speakers.rs`
-- Audio capture issues → `capture/microphone.rs` or `capture/system.rs`
-- Mixing/processing problems → `pipeline.rs`
-- Recording workflow → `recording_manager.rs`
+### Audio pipeline (critical)
 
-### Rust ↔ Frontend Communication (Tauri Architecture)
+Two parallel paths off a single capture stream ([frontend/src-tauri/src/audio/pipeline.rs](frontend/src-tauri/src/audio/pipeline.rs)):
 
-**Command Pattern** (Frontend → Rust):
+- **Recording path** — `ProfessionalAudioMixer` performs RMS-based ducking and clipping prevention on aligned mic + system audio windows and writes the mixed stream to a file via [recording_saver.rs](frontend/src-tauri/src/audio/recording_saver.rs).
+- **Transcription path** — `AudioPipelineManager` applies VAD ([vad.rs](frontend/src-tauri/src/audio/vad.rs)) and forwards only speech segments to the Whisper engine, cutting Whisper load by roughly 70%.
+
+Ring buffer mixing accumulates 50 ms windows until both mic and system have aligned data.
+
+### Rust source layout
+
+```
+frontend/src-tauri/src/
+├── lib.rs                      Tauri entry point; command registration; global flags
+├── audio/                      Capture, mixing, VAD, recording
+│   ├── devices/                Device discovery, platform/{windows,macos,linux}.rs
+│   ├── capture/                Per-source capture streams (microphone, system, core_audio)
+│   ├── pipeline.rs             Mixer + VAD orchestration
+│   ├── recording_manager.rs    High-level recording coordination
+│   ├── recording_commands.rs   Tauri command surface for recording
+│   ├── recording_saver.rs      File writing
+│   └── ...
+├── whisper_engine/             Local Whisper.cpp via whisper-rs
+├── database/
+│   ├── manager.rs
+│   └── repositories/           meeting.rs, transcript.rs, checkpoints.rs, followup.rs, setting.rs
+├── checkpoints/                Post-meeting checkpoint generation (calls backend proxy)
+│   ├── client.rs               HTTP client to /v1/checkpoints
+│   ├── config.rs               Proxy URL, model, prompt version, limits
+│   ├── generator.rs            Orchestrator invoked when a meeting ends
+│   └── types.rs
+├── followup/                   Follow-up email draft generation (calls backend proxy)
+│   ├── client.rs               HTTP client to /v1/draft-followup
+│   ├── config.rs               Proxy URL, shared bearer via option_env!
+│   └── generator.rs
+├── notifications/              Native OS notifications
+├── tray.rs                     System tray
+├── onboarding.rs               Onboarding state and model download
+├── transcript_quality.rs       Heuristic that mirrors backend/src/transcriptQuality.ts
+├── api/                        General Tauri command surface
+├── state.rs                    Shared recording state (Arc<RwLock<...>>)
+└── ...
+```
+
+**Guidelines**
+
+- Device detection issues → `audio/devices/discovery.rs` or `audio/devices/platform/{windows,macos,linux}.rs`
+- Microphone/speaker problems → `audio/devices/microphone.rs` / `speakers.rs`
+- Capture issues → `audio/capture/microphone.rs` or `audio/capture/system.rs`
+- Mixing/processing → `audio/pipeline.rs`
+- Recording workflow → `audio/recording_manager.rs`
+- Checkpoints/follow-up behavior → `checkpoints/` or `followup/` (both mirror the same client/config/generator shape)
+
+### Rust <-> frontend communication
+
+**Command pattern** (frontend -> Rust):
+
 ```typescript
-// Frontend: src/app/page.tsx
 await invoke('start_recording', {
   mic_device_name: "Built-in Microphone",
   system_device_name: "BlackHole 2ch",
@@ -134,68 +154,79 @@ await invoke('start_recording', {
 ```
 
 ```rust
-// Rust: src/lib.rs
 #[tauri::command]
 async fn start_recording<R: Runtime>(
     app: AppHandle<R>,
     mic_device_name: Option<String>,
     system_device_name: Option<String>,
     meeting_name: Option<String>
-) -> Result<(), String> {
-    // Implementation delegates to audio::recording_commands
-}
+) -> Result<(), String> { /* ... */ }
 ```
 
-**Event Pattern** (Rust → Frontend):
+**Event pattern** (Rust -> frontend):
+
 ```rust
-// Rust: Emit transcript updates
-app.emit("transcript-update", TranscriptUpdate {
-    text: "Hello world".to_string(),
-    timestamp: chrono::Utc::now(),
-    // ...
-})?;
+app.emit("transcript-update", TranscriptUpdate { /* ... */ })?;
 ```
 
 ```typescript
-// Frontend: Listen for events
 await listen<TranscriptUpdate>('transcript-update', (event) => {
   setTranscripts(prev => [...prev, event.payload]);
 });
 ```
 
-### Whisper Model Management
+### Whisper model management
 
-**Model Storage Locations**:
-- **Development**: `frontend/models/`
-- **Production (macOS)**: `~/Library/Application Support/Meetily/models/`
-- **Production (Windows)**: `%APPDATA%\Meetily\models\`
+**Storage**:
 
-**Model Loading** (frontend/src-tauri/src/whisper_engine/whisper_engine.rs):
+- Development: `frontend/models/`
+- Production (macOS): `~/Library/Application Support/Nova/models/`
+- Production (Windows): `%APPDATA%\Nova\models\`
+- Production (Linux): `~/.config/Nova/models/`
+
+**Loading** ([frontend/src-tauri/src/whisper_engine/whisper_engine.rs](frontend/src-tauri/src/whisper_engine/whisper_engine.rs)):
+
 ```rust
 pub async fn load_model(&self, model_name: &str) -> Result<()> {
-    // Automatically detects GPU capabilities (Metal/CUDA/Vulkan)
-    // Falls back to CPU if GPU unavailable
+    // Detects GPU at build time via Cargo features; CPU fallback always available.
 }
 ```
 
-**GPU Acceleration**:
-- **macOS**: Metal + CoreML (automatically enabled)
-- **Windows/Linux**: CUDA (NVIDIA), Vulkan (AMD/Intel), or CPU
-- Configure via Cargo features: `--features cuda`, `--features vulkan`
+### Optional cloud proxy
 
-## Critical Development Patterns
+Two Rust modules call the proxy:
 
-### 1. Audio Buffer Management
+- [frontend/src-tauri/src/checkpoints/](frontend/src-tauri/src/checkpoints/) calls `POST /v1/checkpoints`
+- [frontend/src-tauri/src/followup/](frontend/src-tauri/src/followup/) calls `POST /v1/draft-followup`
 
-**Ring Buffer Mixing** (pipeline.rs):
-- Mic and system audio arrive asynchronously at different rates
-- Ring buffer accumulates samples until both streams have aligned windows (50ms)
-- Professional mixing applies RMS-based ducking to prevent system audio from drowning out microphone
-- Uses `VecDeque` for efficient windowed processing
+Both hardcode the proxy URL and shared secret via `option_env!`:
 
-### 2. Thread Safety and Async Boundaries
+```rust
+pub const PROXY_BASE_URL: &str = match option_env!("VRA_AGENT_BACKEND_URL") {
+    Some(url) => url,
+    None => "https://vra-agent-production.up.railway.app",
+};
+```
 
-**Recording State** (recording_state.rs):
+To build with a custom proxy (local dev, staging), export `VRA_AGENT_BACKEND_URL` and `VRA_AGENT_API_SECRET` before `pnpm run tauri:build`. The secret is gitignored in `frontend/src-tauri/.env`.
+
+Both client and server run the same transcript-quality heuristic ([transcript_quality.rs](frontend/src-tauri/src/transcript_quality.rs) <-> [backend/src/transcriptQuality.ts](backend/src/transcriptQuality.ts)) and short-circuit silent/hallucinated transcripts before any network call is made. Rust unit tests in `cargo test transcript_quality` are the source of truth for parity.
+
+## Critical development patterns
+
+### 1. Audio buffer management
+
+Ring buffer mixing in `pipeline.rs`:
+
+- Mic and system audio arrive asynchronously at different rates.
+- Ring buffer accumulates samples until both streams have aligned 50 ms windows.
+- Professional mixing applies RMS-based ducking to prevent system audio from drowning out mic.
+- Uses `VecDeque` for efficient windowed processing.
+
+### 2. Thread safety and async boundaries
+
+Recording state ([recording_state.rs](frontend/src-tauri/src/audio/recording_state.rs)):
+
 ```rust
 pub struct RecordingState {
     is_recording: Arc<AtomicBool>,
@@ -204,187 +235,132 @@ pub struct RecordingState {
 }
 ```
 
-**Key Pattern**: Use `Arc<RwLock<T>>` for shared state across async tasks, `Arc<AtomicBool>` for simple flags.
+Use `Arc<RwLock<T>>` for shared state across async tasks, `Arc<AtomicBool>` for simple flags.
 
-### 3. Error Handling and Logging
+### 3. Performance-aware logging
 
-**Performance-Aware Logging** (lib.rs):
 ```rust
 #[cfg(debug_assertions)]
-macro_rules! perf_debug {
-    ($($arg:tt)*) => { log::debug!($($arg)*) };
-}
+macro_rules! perf_debug { ($($arg:tt)*) => { log::debug!($($arg)*) }; }
 
 #[cfg(not(debug_assertions))]
-macro_rules! perf_debug {
-    ($($arg:tt)*) => {};  // Zero overhead in release builds
-}
+macro_rules! perf_debug { ($($arg:tt)*) => {}; }
 ```
 
-**Usage**: Use `perf_debug!()` and `perf_trace!()` for hot-path logging that should be eliminated in production.
+Use `perf_debug!()` / `perf_trace!()` for hot-path logging that must be eliminated in release.
 
-### 4. Frontend State Management
+### 4. Frontend state management
 
-**Sidebar Context** (components/Sidebar/SidebarProvider.tsx):
-- Global state for meetings list, current meeting, recording status
-- Reads/writes via Tauri commands backed by local SQLite
+React contexts (`frontend/src/contexts/`):
 
-**Pattern**: Tauri commands update Rust state → Emit events → Frontend listeners update React state → Context propagates to components
+- `RecordingStateContext` — idle / recording / stopping / processing / saving
+- `TranscriptContext` — live transcript stream + meeting title
+- `ConfigContext` — user configuration + selected devices
 
-## Common Development Tasks
+`Sidebar/SidebarProvider` owns meetings list and global sidebar state. Pattern: Tauri command updates Rust state -> emits event -> frontend listener updates React state -> context propagates.
 
-### Adding a New Audio Device Platform
+## Common tasks
 
-1. Create platform file: `audio/devices/platform/{platform_name}.rs`
-2. Implement device enumeration for the platform
+### Adding a new audio device platform
+
+1. Create `audio/devices/platform/{platform_name}.rs`
+2. Implement device enumeration
 3. Add platform-specific configuration in `audio/devices/configuration.rs`
-4. Update `audio/devices/platform/mod.rs` to export new platform functions
-5. Test with `cargo check` and platform-specific device tests
+4. Update `audio/devices/platform/mod.rs`
+5. Test with `cargo check` + platform-specific device tests
 
-### Adding a New Tauri Command
+### Adding a new Tauri command
 
-1. Define command in `src/lib.rs`:
-   ```rust
-   #[tauri::command]
-   async fn my_command(arg: String) -> Result<String, String> { /* ... */ }
-   ```
-2. Register in `tauri::Builder`:
-   ```rust
-   .invoke_handler(tauri::generate_handler![
-       start_recording,
-       my_command,  // Add here
-   ])
-   ```
-3. Call from frontend:
-   ```typescript
-   const result = await invoke<string>('my_command', { arg: 'value' });
-   ```
-
-### Modifying Audio Pipeline Behavior
-
-**Location**: `frontend/src-tauri/src/audio/pipeline.rs`
-
-Key components:
-- `AudioMixerRingBuffer`: Manages mic + system audio synchronization
-- `ProfessionalAudioMixer`: RMS-based ducking and mixing
-- `AudioPipelineManager`: Orchestrates VAD, mixing, and distribution
-
-**Testing Audio Changes**:
-```bash
-# Enable verbose audio logging
-RUST_LOG=app_lib::audio=debug ./clean_run.sh
-
-# Monitor audio metrics in real-time
-# Check Developer Console in the app (Cmd+Shift+I on macOS)
+```rust
+#[tauri::command]
+async fn my_command(arg: String) -> Result<String, String> { /* ... */ }
 ```
 
-## Testing and Debugging
+Register in `tauri::Builder::invoke_handler![...]` in [lib.rs](frontend/src-tauri/src/lib.rs), then call from the frontend with `invoke<string>('my_command', { arg: 'value' })`.
 
-### Frontend Debugging
+### Modifying audio pipeline behavior
 
-**Enable Rust Logging**:
+Location: [frontend/src-tauri/src/audio/pipeline.rs](frontend/src-tauri/src/audio/pipeline.rs).
+
+Key components: `AudioMixerRingBuffer`, `ProfessionalAudioMixer`, `AudioPipelineManager`.
+
+Testing:
+
 ```bash
-# macOS
+RUST_LOG=app_lib::audio=debug ./clean_run.sh
+```
+
+Open DevTools (`Cmd+Shift+I` / `Ctrl+Shift+I`) for real-time metrics.
+
+## Testing and debugging
+
+**Enable Rust logging**:
+
+```bash
+# macOS / Linux
 RUST_LOG=debug ./clean_run.sh
 
-# Windows (PowerShell)
+# Windows
 $env:RUST_LOG="debug"; ./clean_run_windows.bat
 ```
 
-**Developer Tools**:
-- Open DevTools: `Cmd+Shift+I` (macOS) or `Ctrl+Shift+I` (Windows)
-- Console Toggle: Built into app UI (console icon)
-- View Rust logs: Check terminal output
+**Key audio metrics** (emitted by pipeline): buffer sizes (mic / system), mixing window count, VAD detection rate, dropped chunk warnings.
 
-### Audio Pipeline Debugging
+## Platform notes
 
-**Key Metrics** (emitted by pipeline):
-- Buffer sizes (mic/system)
-- Mixing window count
-- VAD detection rate
-- Dropped chunk warnings
+- **macOS** — ScreenCaptureKit for system audio (macOS 13+), Metal + CoreML automatically enabled, requires microphone + screen recording permissions. System audio usually needs BlackHole installed.
+- **Windows** — WASAPI for capture and loopback. Requires Visual Studio Build Tools with C++ workload.
+- **Linux** — ALSA / PulseAudio. Requires `cmake`, `llvm`, `libomp`.
 
-**Monitor via Developer Console**: The app includes real-time metrics display when recording.
+## Performance notes
 
-## Platform-Specific Notes
+- `perf_debug!()` / `perf_trace!()` are zero-cost in release.
+- Batch audio metrics via `AudioMetricsBatcher` (pipeline.rs).
+- Pre-allocate buffers with `AudioBufferPool` (buffer_pool.rs).
+- VAD reduces Whisper load ~70%.
+- Model selection: `base` / `small` for dev iteration, `medium` / `large-v3` for production quality.
+- Parallel batch Whisper processing available via `whisper_engine/parallel_processor.rs`.
 
-### macOS
-- **Audio Capture**: Uses ScreenCaptureKit for system audio (macOS 13+)
-- **GPU**: Metal + CoreML automatically enabled
-- **Permissions**: Requires microphone + screen recording permissions
-- **System Audio**: Requires virtual audio device (BlackHole) for system capture
+## Important gotchas
 
-### Windows
-- **Audio Capture**: Uses WASAPI (Windows Audio Session API)
-- **GPU**: CUDA (NVIDIA) or Vulkan (AMD/Intel) via Cargo features
-- **Build Tools**: Requires Visual Studio Build Tools with C++ workload
-- **System Audio**: Uses WASAPI loopback for system capture
+1. **Audio chunk size** — pipeline expects 48 kHz sample rate; resampling happens at capture time.
+2. **Platform audio quirks** — ScreenCaptureKit requires macOS 13+ and screen recording permission. WASAPI exclusive mode can conflict with other apps. System audio needs a virtual device on macOS (BlackHole).
+3. **Whisper model loading** — models are loaded once and cached. Changing models requires restart or manual unload/reload.
+4. **File paths** — use Tauri's path APIs (`downloadDir`, etc.) for cross-platform compatibility. Never hardcode.
+5. **Audio permissions** — request early. macOS needs both microphone AND screen recording for system audio.
+6. **Proxy secret** — `VRA_AGENT_API_SECRET` must match between the desktop binary (baked in at build) and the deployed proxy. Rotation requires coordinated redeploy + rebuild.
 
-### Linux
-- **Audio Capture**: ALSA/PulseAudio
-- **GPU**: CUDA (NVIDIA) or Vulkan via Cargo features
-- **Dependencies**: Requires cmake, llvm, libomp
+## Repository conventions
 
-## Performance Optimization Guidelines
+- Rust error handling: `anyhow::Result`. Frontend: try/catch with user-friendly messages.
+- Audio naming: "microphone" and "system" (not "input"/"output").
+- Git branches: `main` stable; feature branches as `feat/*`, `fix/*`, `enhance/*`.
 
-### Audio Processing
-- Use `perf_debug!()` / `perf_trace!()` for hot-path logging (zero cost in release)
-- Batch audio metrics using `AudioMetricsBatcher` (pipeline.rs)
-- Pre-allocate buffers with `AudioBufferPool` (buffer_pool.rs)
-- VAD filtering reduces Whisper load by ~70% (only processes speech)
+## Key files reference
 
-### Whisper Transcription
-- **Model Selection**: Balance accuracy vs speed
-  - Development: `base` or `small` (fast iteration)
-  - Production: `medium` or `large-v3` (best quality)
-- **GPU Acceleration**: 5-10x faster than CPU
-- **Parallel Processing**: Available in `whisper_engine/parallel_processor.rs` for batch workloads
+**Coordination**
 
-### Frontend Performance
-- React state updates batched via Sidebar context
-- Transcript rendering virtualized for large meetings
-- Audio level monitoring throttled to 60fps
+- [frontend/src-tauri/src/lib.rs](frontend/src-tauri/src/lib.rs) — Tauri entry point, command registration
+- [frontend/src-tauri/src/audio/mod.rs](frontend/src-tauri/src/audio/mod.rs) — audio module exports
+- [frontend/src-tauri/src/api/api.rs](frontend/src-tauri/src/api/api.rs) — API commands (meetings, transcripts, search)
 
-## Important Constraints and Gotchas
+**Audio**
 
-1. **Audio Chunk Size**: Pipeline expects consistent 48kHz sample rate. Resampling happens at capture time.
+- [frontend/src-tauri/src/audio/recording_manager.rs](frontend/src-tauri/src/audio/recording_manager.rs) — recording orchestration
+- [frontend/src-tauri/src/audio/pipeline.rs](frontend/src-tauri/src/audio/pipeline.rs) — mixing + VAD
+- [frontend/src-tauri/src/audio/recording_saver.rs](frontend/src-tauri/src/audio/recording_saver.rs) — file writing
 
-2. **Platform Audio Quirks**:
-   - macOS: ScreenCaptureKit requires macOS 13+, needs screen recording permission
-   - Windows: WASAPI exclusive mode can conflict with other apps
-   - System audio requires virtual device (BlackHole on macOS, WASAPI loopback on Windows)
+**Cloud features**
 
-3. **Whisper Model Loading**: Models are loaded once and cached. Changing models requires app restart or manual unload/reload.
+- [frontend/src-tauri/src/checkpoints/](frontend/src-tauri/src/checkpoints/) — checkpoint generation client
+- [frontend/src-tauri/src/followup/](frontend/src-tauri/src/followup/) — follow-up draft client
+- [backend/](backend/) — Hono proxy (see [backend/README.md](backend/README.md))
 
-4. **File Paths**: Use Tauri's path APIs (`downloadDir`, etc.) for cross-platform compatibility. Never hardcode paths.
+**UI**
 
-5. **Audio Permissions**: Request permissions early. macOS requires both microphone AND screen recording for system audio.
+- [frontend/src/app/page.tsx](frontend/src/app/page.tsx) — main recording interface
+- [frontend/src/components/Sidebar/SidebarProvider.tsx](frontend/src/components/Sidebar/SidebarProvider.tsx) — global state
 
-## Repository-Specific Conventions
+**Whisper**
 
-- **Error Handling**: Rust uses `anyhow::Result`, frontend uses try-catch with user-friendly messages
-- **Naming**: Audio devices use "microphone" and "system" consistently (not "input"/"output")
-- **Git Branches**:
-  - `main`: Stable releases
-  - `fix/*`: Bug fixes
-  - `enhance/*`: Feature enhancements
-  - Current: `fix/audio-mixing` (working on audio pipeline improvements)
-
-## Key Files Reference
-
-**Core Coordination**:
-- [frontend/src-tauri/src/lib.rs](frontend/src-tauri/src/lib.rs) - Main Tauri entry point, command registration
-- [frontend/src-tauri/src/audio/mod.rs](frontend/src-tauri/src/audio/mod.rs) - Audio module exports
-- [frontend/src-tauri/src/api/api.rs](frontend/src-tauri/src/api/api.rs) - API commands (meetings, transcripts, search)
-
-**Audio System**:
-- [frontend/src-tauri/src/audio/recording_manager.rs](frontend/src-tauri/src/audio/recording_manager.rs) - Recording orchestration
-- [frontend/src-tauri/src/audio/pipeline.rs](frontend/src-tauri/src/audio/pipeline.rs) - Audio mixing and VAD
-- [frontend/src-tauri/src/audio/recording_saver.rs](frontend/src-tauri/src/audio/recording_saver.rs) - Audio file writing
-
-**UI Components**:
-- [frontend/src/app/page.tsx](frontend/src/app/page.tsx) - Main recording interface
-- [frontend/src/components/Sidebar/SidebarProvider.tsx](frontend/src/components/Sidebar/SidebarProvider.tsx) - Global state management
-
-**Whisper Integration**:
-- [frontend/src-tauri/src/whisper_engine/whisper_engine.rs](frontend/src-tauri/src/whisper_engine/whisper_engine.rs) - Whisper model management and transcription
+- [frontend/src-tauri/src/whisper_engine/whisper_engine.rs](frontend/src-tauri/src/whisper_engine/whisper_engine.rs) — model management and transcription
