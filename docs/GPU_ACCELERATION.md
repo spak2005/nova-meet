@@ -1,57 +1,87 @@
-# GPU Acceleration Guide
+# GPU acceleration
 
-Meetily supports GPU acceleration for transcription, which can significantly improve performance. This guide provides detailed information on how to set up and configure GPU acceleration for your system.
+Nova uses [`whisper-rs`](https://crates.io/crates/whisper-rs) (a Rust wrapper around [whisper.cpp](https://github.com/ggerganov/whisper.cpp)) and selects the Whisper backend at build time via Cargo features. GPU acceleration typically gives a 3-10x speedup over CPU depending on the backend.
 
-## Supported Backends
+## Supported backends
 
-Meetily uses the `whisper-rs` library, which supports several GPU acceleration backends:
+| Backend | Cargo feature | Platforms |
+| ------- | ------------- | --------- |
+| Metal | `metal` | macOS (Apple Silicon, modern Intel Macs) |
+| Core ML | `coreml` | macOS (Apple Silicon, layered on top of Metal) |
+| CUDA | `cuda` | Windows, Linux (NVIDIA GPUs) |
+| Vulkan | `vulkan` | Windows, Linux (NVIDIA, AMD, Intel) |
+| HIPBlas (ROCm) | `hipblas` | Linux (AMD GPUs) |
+| OpenBLAS | `openblas` | CPU-optimized, any platform |
+| CPU | — | Always available, fallback |
 
-*   **CUDA:** For NVIDIA GPUs.
-*   **Metal:** For Apple Silicon and modern Intel-based Macs.
-*   **Core ML:** An additional acceleration layer for Apple Silicon.
-*   **Vulkan:** A cross-platform solution for modern AMD and Intel GPUs.
-*   **OpenBLAS:** A CPU-based optimization that can provide a significant speed-up over standard CPU processing.
+## Automatic detection
 
-## Automatic GPU Detection
+The convenience scripts [frontend/build-gpu.sh](../frontend/build-gpu.sh) and [frontend/dev-gpu.sh](../frontend/dev-gpu.sh) call `scripts/auto-detect-gpu.js`, pick the best backend for the host, export `TAURI_GPU_FEATURE`, and then run `pnpm run tauri:dev` or `tauri:build`.
 
-The build scripts (`dev-gpu.sh`, `build-gpu.sh`) are designed to automatically detect your GPU and enable the appropriate feature flag during the build process. The detection is handled by the `scripts/auto-detect-gpu.js` script.
+Detection priority:
 
-Here's the detection priority:
+1. CUDA (NVIDIA + toolkit)
+2. Metal (Apple)
+3. HIPBlas (AMD + ROCm)
+4. Vulkan (GPU + Vulkan SDK + BLAS)
+5. OpenBLAS (BLAS headers present)
+6. CPU
 
-1.  **CUDA (NVIDIA)**
-2.  **Metal (Apple)**
-3.  **Vulkan (AMD/Intel)**
-4.  **OpenBLAS (CPU)**
+If nothing matches, the app falls back to CPU-only.
 
-If no GPU is detected, the application will fall back to CPU-only processing.
+## Manual selection
 
-## Manual Configuration
+Use the dedicated npm scripts to force a backend without editing anything:
 
-If you want to manually configure the GPU acceleration backend, you can do so by enabling the corresponding feature flag in the `frontend/src-tauri/Cargo.toml` file.
+```bash
+pnpm run tauri:dev:metal       # macOS Metal
+pnpm run tauri:dev:coreml      # macOS CoreML (on top of Metal)
+pnpm run tauri:dev:cuda        # NVIDIA CUDA
+pnpm run tauri:dev:vulkan      # AMD / Intel Vulkan
+pnpm run tauri:dev:hipblas     # AMD ROCm
+pnpm run tauri:dev:openblas    # CPU-optimized BLAS
+pnpm run tauri:dev:cpu         # CPU-only
+```
 
-For example, to enable CUDA, you would modify the `[features]` section as follows:
+`pnpm run tauri:build:*` variants produce release builds with the same flags.
+
+Or override detection in the shell scripts:
+
+```bash
+TAURI_GPU_FEATURE=cuda ./build-gpu.sh
+TAURI_GPU_FEATURE="" ./build-gpu.sh    # force CPU-only
+```
+
+## Manual Cargo feature editing
+
+If you need to hardcode a backend into `Cargo.toml` (for example for a custom CI image), edit the `[features]` section of [frontend/src-tauri/Cargo.toml](../frontend/src-tauri/Cargo.toml):
 
 ```toml
 [features]
 default = ["cuda"]
-
-# ... other features
-
 cuda = ["whisper-rs/cuda"]
+# ... other features
 ```
 
-Then, you would build the application using the standard `pnpm tauri:build` command.
+Then run a plain `pnpm run tauri:build`.
 
-## Platform-Specific Instructions
-
-### Linux
-
-For detailed instructions on setting up GPU acceleration on Linux, please refer to the [Linux build instructions](BUILDING.md#--building-on-linux).
+## Platform notes
 
 ### macOS
 
-On macOS, Metal GPU acceleration is enabled by default. No additional configuration is required.
+Metal + CoreML are enabled automatically. No toolchain setup beyond the standard Xcode Command Line Tools.
+
+### Linux
+
+See [building_in_linux.md](building_in_linux.md) for the full SDK setup guide (CUDA toolkit, Vulkan SDK + BLAS, ROCm).
 
 ### Windows
 
-To enable GPU acceleration on Windows, you will need to install the appropriate toolkit for your GPU (e.g., the CUDA Toolkit for NVIDIA GPUs) and then build the application with the corresponding feature flag enabled.
+Install the CUDA Toolkit from NVIDIA or the Vulkan SDK from LunarG, then build with the matching flag:
+
+```powershell
+pnpm run tauri:build:cuda
+pnpm run tauri:build:vulkan
+```
+
+Drivers alone aren't enough — you need the development SDK.
