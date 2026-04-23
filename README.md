@@ -1,237 +1,163 @@
-<div align="center" style="border-bottom: none">
-    <h1>
-        <img src="docs/Meetily-6.png" style="border-radius: 10px;" />
-        <br>
-        Privacy-First AI Meeting Assistant
-    </h1>
-    <a href="https://trendshift.io/repositories/13272" target="_blank"><img src="https://trendshift.io/api/badge/repositories/13272" alt="Zackriya-Solutions%2Fmeeting-minutes | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
-    <br>
-    <br>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases/"><img src="https://img.shields.io/badge/Pre_Release-Link-brightgreen" alt="Pre-Release"></a>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/zackriya-solutions/meeting-minutes?style=flat">
-</a>
- <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"> <img alt="GitHub Downloads (all assets, all releases)" src="https://img.shields.io/github/downloads/zackriya-solutions/meeting-minutes/total?style=plastic"> </a>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"><img src="https://img.shields.io/badge/License-MIT-blue" alt="License"></a>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"><img src="https://img.shields.io/badge/Supported_OS-macOS,_Windows-white" alt="Supported OS"></a>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"><img alt="GitHub Tag" src="https://img.shields.io/github/v/tag/zackriya-solutions/meeting-minutes?include_prereleases&color=yellow">
-</a>
-    <br>
-    <h3>
-    <br>
-    Open Source • Privacy-First • Enterprise-Ready
-    </h3>
-    <p align="center">
-    Get latest <a href="https://www.zackriya.com/meetily-subscribe/"><b>Product updates</b></a> <br><br>
-    <a href="https://meetily.ai"><b>Website</b></a> •
-    <a href="https://www.linkedin.com/company/106363062/"><b>LinkedIn</b></a> •
-    <a href="https://discord.gg/crRymMQBFH"><b>Meetily Discord</b></a> •
-    <a href="https://discord.com/invite/vCFJvN4BwJ"><b>Privacy-First AI</b></a> •
-    <a href="https://www.reddit.com/r/meetily/"><b>Reddit</b></a>
-</p>
-    <p align="center">
+# Nova
 
-A privacy-first AI meeting assistant that captures and transcribes meetings entirely on your infrastructure. Built by expert AI engineers passionate about data sovereignty and open source solutions. Perfect for enterprises that need advanced meeting intelligence without compromising on privacy, compliance, or control.
+**A privacy-first AI meeting assistant.**
 
-</p>
-
-<p align="center">
-    <img src="docs/meetily_demo.gif" width="650" alt="Meetily Demo" />
-    <br>
-    <a href="https://youtu.be/6FnhSC_eSz8">View full Demo Video</a>
-</p>
-
-</div>
+Nova captures, transcribes, and summarizes meetings on your own machine. Audio and transcripts never leave your device. Nova is a self-contained Tauri desktop app for macOS, Windows, and Linux.
 
 ---
 
-> **🎉 New: Meetily PRO Available** - Looking for enhanced accuracy and advanced features? Check out our professional-grade solution with custom summary templates, advanced exports (PDF, DOCX), auto-meeting detection, built-in GDPR compliance, and many more. **This Community Edition remains forever free & open source**. [Learn more about PRO →](https://meetily.ai/pro/)
+## Why Nova?
 
----
-
-<details>
-<summary>Table of Contents</summary>
-
-- [Introduction](#introduction)
-- [Why Meetily?](#why-meetily)
-- [Features](#features)
-- [Installation](#installation)
-- [Key Features in Action](#key-features-in-action)
-- [System Architecture](#system-architecture)
-- [For Developers](#for-developers)
-- [Meetily PRO](#meetily-pro)
-- [Contributing](#contributing)
-- [License](#license)
-
-</details>
-
-## Introduction
-
-Meetily is a privacy-first AI meeting assistant that runs entirely on your local machine. It captures your meetings and transcribes them in real-time, all without sending any data to the cloud. This makes it the perfect solution for professionals and enterprises who need to maintain complete control over their sensitive information.
-
-## Why Meetily?
-
-While there are many meeting transcription tools available, this solution stands out by offering:
-
-- **Privacy First:** All processing happens locally on your device.
-- **Cost-Effective:** Uses open-source AI models instead of expensive APIs.
-- **Flexible:** Works offline and supports multiple meeting platforms.
-- **Customizable:** Self-host and modify for your specific needs.
-
-<details>
-<summary>The Privacy Problem</summary>
-
-Meeting AI tools create significant privacy and compliance risks across all sectors:
-
-- **$4.4M average cost per data breach** (IBM 2024)
-- **€5.88 billion in GDPR fines** issued by 2025
-- **400+ unlawful recording cases** filed in California this year
-
-Whether you're a defense consultant, enterprise executive, legal professional, or healthcare provider, your sensitive discussions shouldn't live on servers you don't control. Cloud meeting tools promise convenience but deliver privacy nightmares with unclear data storage practices and potential unauthorized access.
-
-**Meetily solves this:** Complete data sovereignty on your infrastructure, zero vendor lock-in, and full control over your sensitive conversations.
-
-</details>
+- **Local-first by default.** Recording, mixing, VAD, and Whisper transcription all run in-process on your device. No cloud dependency for the core flow.
+- **Professional audio capture.** Microphone + system audio captured in parallel and mixed with RMS-based ducking and clipping prevention.
+- **GPU-accelerated transcription.** Whisper.cpp with Metal + CoreML on Apple Silicon, CUDA/Vulkan/HIPBlas on Windows and Linux.
+- **Post-meeting intelligence.** Automatic meeting checkpoints and drafted follow-up emails when you opt in to the optional cloud LLM proxy (see [Optional cloud LLM](#optional-cloud-llm)).
+- **Open source.** MIT-licensed; review, fork, and self-host every piece.
 
 ## Features
 
-- **Local First:** All processing is done on your machine. No data ever leaves your computer.
-- **Real-time Transcription:** Get a live transcript of your meeting as it happens.
-- **Professional Audio Capture:** Capture microphone and system audio simultaneously with intelligent mixing.
-- **GPU Acceleration:** Hardware-accelerated transcription via Metal (macOS), CUDA, or Vulkan.
-- **Multi-Platform:** Works on macOS, Windows, and Linux.
-- **Open Source:** Meetily is open source and free to use.
+- Live transcription with a virtualized transcript view
+- Microphone + system audio recording with professional mixing
+- Voice Activity Detection filtering before transcription (reduces Whisper load ~70%)
+- GPU acceleration: Metal, CoreML, CUDA, Vulkan, HIPBlas, OpenBLAS, or CPU fallback
+- Meeting checkpoints generated automatically at meeting end (optional, proxy)
+- Drafted follow-up emails with subject, recipients, body, and action items (optional, proxy)
+- Onboarding flow that walks through permissions and model download
+- Transcript recovery on crash / unclean shutdown
+- Legacy and Homebrew database import (migration from older installations)
+- System tray, native notifications, editable titles, settings panel
+- Bluetooth playback warning (see [BLUETOOTH_PLAYBACK_NOTICE.md](BLUETOOTH_PLAYBACK_NOTICE.md))
+- SQLite storage at `~/Library/Application Support/Nova` (macOS) / `%APPDATA%\Nova` (Windows)
+
+## System architecture
+
+```mermaid
+flowchart LR
+  UI["Next.js UI (React 18)"]
+  Core["Rust core (Tauri 2)"]
+  Audio["Audio pipeline (cpal, VAD, mixer)"]
+  Whisper["Whisper.cpp (local)"]
+  DB[("SQLite")]
+  subgraph cloud [Optional cloud]
+    Proxy["vra-agent-backend (Hono)"]
+    OpenAI["OpenAI API"]
+  end
+  UI <-->|"Tauri invoke/events"| Core
+  Core --> Audio
+  Core --> Whisper
+  Core --> DB
+  Core -.->|"opt-in: /v1/checkpoints, /v1/draft-followup"| Proxy
+  Proxy --> OpenAI
+```
+
+For a deeper tour, see [docs/architecture.md](docs/architecture.md).
+
+## Optional cloud LLM
+
+Nova is local-first. Two features — **meeting checkpoints** and **drafted follow-up emails** — call an OpenAI-backed proxy because local summarization quality is not yet on par with frontier models. This is strictly opt-in behavior on the end of a meeting; live recording and transcription never touch the network.
+
+- Code: [frontend/src-tauri/src/checkpoints/](frontend/src-tauri/src/checkpoints/) and [frontend/src-tauri/src/followup/](frontend/src-tauri/src/followup/)
+- Proxy: [backend/](backend/) — a stateless Hono service that forwards requests to OpenAI. See [backend/README.md](backend/README.md) for the contract.
+- What is sent: `{ meetingId, title, transcript }`. The proxy does not persist anything. Transcripts obviously full of silence or Whisper hallucinations are short-circuited locally and never leave the device.
+- How to avoid it entirely: do not use the checkpoints / follow-up features, or build from source without the backend URL / secret set.
 
 ## Installation
 
-### 🪟 **Windows**
+Release assets are published on GitHub. If you are building from source, see [Building from source](#building-from-source).
 
-1. Download the latest `x64-setup.exe` from [Releases](https://github.com/Zackriya-Solutions/meeting-minutes/releases/latest)
-2. Run the installer
+### macOS
 
-### 🍎 **macOS**
+1. Download the latest `.dmg` from the Releases page.
+2. Open the `.dmg`, drag **Nova** into `Applications`, and launch it.
+3. Grant microphone and screen recording permissions when prompted.
 
-1. Download `meetily_0.3.0_aarch64.dmg` from [Releases](https://github.com/Zackriya-Solutions/meeting-minutes/releases/latest)
-2. Open the downloaded `.dmg` file
-3. Drag **Meetily** to your Applications folder
-4. Open **Meetily** from Applications folder
+### Windows
 
-### 🐧 **Linux**
+1. Download the latest `x64-setup.exe` from the Releases page.
+2. Run the installer.
 
-Build from source following our detailed guides:
+### Linux
 
-- [Building on Linux](docs/building_in_linux.md)
-- [General Build Instructions](docs/BUILDING.md)
+Linux builds are produced from source. See [docs/building_in_linux.md](docs/building_in_linux.md).
 
-**Quick start:**
+Quick start:
 
 ```bash
-git clone https://github.com/Zackriya-Solutions/meeting-minutes
-cd meeting-minutes/frontend
+git clone <this-repo-url>
+cd nova/frontend
 pnpm install
 ./build-gpu.sh
 ```
 
-## Key Features in Action
+## Building from source
 
-### 🎯 Local Transcription
+Full guide: [docs/BUILDING.md](docs/BUILDING.md). Quick version:
 
-Transcribe meetings entirely on your device using **Whisper** models. No cloud required.
+```bash
+cd frontend
+pnpm install
 
-<p align="center">
-    <img src="docs/home.png" width="650" style="border-radius: 10px;" alt="Meetily Demo" />
-</p>
+# macOS / Linux
+./clean_run.sh            # dev with info logging
+./build-gpu.sh            # production build with auto-detected GPU features
 
-### 📥 Import & Enhance `Planned`
+# Windows
+clean_run_windows.bat
+clean_build_windows.bat
+```
 
-Import existing audio files to generate transcripts, or re-transcribe any recorded meeting with a different model or language, all processed locally. This feature is currently under development.
+GPU-specific dev builds:
 
-> Originally contributed by [Jeremi Joslin](https://github.com/jeremi), improved by [Vishnu P S](https://github.com/p-s-vishnu) and [Mohammed Safvan](https://github.com/mohammedsafvan)
+```bash
+pnpm run tauri:dev:metal    # macOS Metal
+pnpm run tauri:dev:cuda     # NVIDIA CUDA
+pnpm run tauri:dev:vulkan   # AMD / Intel Vulkan
+pnpm run tauri:dev:cpu      # CPU-only
+```
 
-### 🔒 Privacy-First Design
+See [docs/GPU_ACCELERATION.md](docs/GPU_ACCELERATION.md) for the full GPU matrix.
 
-All data stays on your machine. Transcription models, recordings, and transcripts are stored locally.
+## Repository layout
 
-<p align="center">
-    <img src="docs/settings.png" width="650" style="border-radius: 10px;" alt="Local Transcription and storage" />
-</p>
+```
+.
+├── frontend/                  Tauri desktop app (Next.js UI + Rust core)
+│   ├── src/                   React UI
+│   └── src-tauri/src/         Rust subsystems
+│       ├── audio/             Capture, VAD, mixing, recording pipeline
+│       ├── whisper_engine/    Local Whisper.cpp integration
+│       ├── database/          SQLite repositories and migrations
+│       ├── checkpoints/       Post-meeting checkpoint generation (optional proxy)
+│       ├── followup/          Follow-up email drafting (optional proxy)
+│       ├── notifications/     Native OS notifications
+│       ├── tray.rs            System tray
+│       └── api/               Tauri command surface
+├── backend/                   vra-agent-backend (Hono OpenAI proxy, Railway-deployed)
+├── docs/                      Architecture, build, GPU docs
+├── scripts/                   Update manifest + helpers
+└── README.md                  You are here
+```
 
-### 🎙️ Professional Audio Mixing
+## Supported Whisper models
 
-Capture microphone and system audio simultaneously with intelligent ducking and clipping prevention.
+`tiny`, `tiny.en`, `base`, `base.en`, `small`, `small.en`, `medium`, `medium.en`, `large-v1`, `large-v2`, `large-v3`, `large-v3-turbo`.
 
-<p align="center">
-    <img src="docs/audio.png" width="650" style="border-radius: 10px;" alt="Device selection" />
-</p>
+Models are downloaded on first use and stored at `~/Library/Application Support/Nova/models/` (macOS) or `%APPDATA%\Nova\models\` (Windows).
 
-### ⚡ GPU Acceleration
+## Privacy
 
-Built-in support for hardware acceleration across platforms:
-
-- **macOS**: Apple Silicon (Metal) + CoreML
-- **Windows/Linux**: NVIDIA (CUDA), AMD/Intel (Vulkan)
-
-Automatically enabled at build time - no configuration needed.
-
-## System Architecture
-
-Meetily is a single, self-contained application built with [Tauri](https://tauri.app/). It uses a Rust-based backend to handle all the core logic, and a Next.js frontend for the user interface.
-
-For more details, see the [Architecture documentation](docs/architecture.md).
-
-## For Developers
-
-If you want to contribute to Meetily or build it from source, you'll need to have Rust and Node.js installed. For detailed build instructions, please see the [Building from Source guide](docs/BUILDING.md).
-
-## Meetily Pro
-
-<p align="center">
-    <img src="docs/pv2.1.png" width="650" style="border-radius: 10px;" alt="Upcoming version" />
-</p>
-
-**Meetily PRO** is a professional-grade solution with enhanced accuracy and advanced features for serious users and teams. Built on a different codebase with superior transcription models and enterprise-ready capabilities.
-
-### Key Advantages Over Community Edition:
-
-- **Enhanced Accuracy**: Superior transcription models for professional-grade accuracy
-- **Custom Summary Templates**: Tailor summaries to your specific workflow and needs
-- **Advanced Export Options**: PDF, DOCX, and Markdown exports with formatting
-- **Auto-detect and Join Meetings**: Automatic meeting detection and joining
-- **Speaker Identification**: Distinguish between speakers automatically *(Coming Soon)*
-- **Chat with Meetings**: AI-powered meeting insights and queries *(Coming Soon)*
-- **Calendar Integration**: Seamless integration with your calendar *(Coming Soon)*
-- **Self-Hosted Deployment**: Deploy on your own infrastructure for teams
-- **GDPR Compliance Built-In**: Privacy by design architecture with complete audit trails
-- **Priority Support**: Dedicated support for PRO users
-
-### Who is PRO for?
-
-- **Professionals** who need the highest accuracy for critical meetings
-- **Teams and organizations** (2-100 users) requiring self-hosted deployment
-- **Power users** who need advanced export formats and custom workflows
-- **Compliance-focused organizations** requiring GDPR readiness
-
-> **Note:** Meetily Community Edition remains **free & open source forever** with local transcription and core features. PRO is a separate professional solution for users who need enhanced accuracy and advanced capabilities.
-
-For organizations needing 100+ users or managed compliance solutions, explore [Meetily Enterprise](https://meetily.ai/enterprise/).
-
-**Learn more about pricing and features:** [https://meetily.ai/pro/](https://meetily.ai/pro/)
+See [PRIVACY_POLICY.md](PRIVACY_POLICY.md). Short version: audio, recordings, and transcripts stay on device. Only the optional checkpoints / follow-up features talk to the proxy, and only with your explicit action.
 
 ## Contributing
 
-We welcome contributions from the community! If you have any questions or suggestions, please open an issue or submit a pull request. Please follow the established project structure and guidelines. For more details, refer to the [CONTRIBUTING.md](CONTRIBUTING.md) file.
-
-Thanks for all the contributions. Our community is what makes this project possible.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT License - Feel free to use this project for your own purposes.
+MIT. See [LICENSE.md](LICENSE.md).
 
 ## Acknowledgments
 
-- We borrowed some code from [Whisper.cpp](https://github.com/ggerganov/whisper.cpp).
-- We borrowed some code from [Screenpipe](https://github.com/mediar-ai/screenpipe).
-- We borrowed some code from [transcribe-rs](https://crates.io/crates/transcribe-rs).
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=Zackriya-Solutions/meeting-minutes&type=Date)](https://star-history.com/#Zackriya-Solutions/meeting-minutes&Date)
+- [Whisper.cpp](https://github.com/ggerganov/whisper.cpp)
+- [Screenpipe](https://github.com/mediar-ai/screenpipe)
+- [transcribe-rs](https://crates.io/crates/transcribe-rs)
