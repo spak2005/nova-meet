@@ -158,6 +158,7 @@ MIT. See [LICENSE.md](LICENSE.md).
 
 ## Acknowledgments
 
+- Original project: [Meetily by Zackriya Solutions](https://github.com/Zackriya-Solutions/meetily)
 - [Whisper.cpp](https://github.com/ggerganov/whisper.cpp)
 - [Screenpipe](https://github.com/mediar-ai/screenpipe)
 - [transcribe-rs](https://crates.io/crates/transcribe-rs)
