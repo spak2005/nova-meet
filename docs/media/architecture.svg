@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430">
+  <title>Nova architecture: audio capture, VAD, mixing, Whisper and SQLite run on the device; after a meeting a quality gate and job runner call an optional proxy that uses OpenAI structured outputs</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14121c"/><stop offset="1" stop-color="#0c0b12"/></linearGradient>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5a5378"/></marker>
+    <style>
+      .lab{font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.16em}
+      .h{font:600 15px -apple-system,'Segoe UI',Inter,sans-serif;fill:#f1effa}
+      .s{font:400 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#8d88a3}
+      .card{fill:#1a1825;stroke:#2f2b42;stroke-width:1.2}
+    </style>
+  </defs>
+  <rect width="1200" height="430" rx="18" fill="url(#bg)"/>
+  <rect x=".5" y=".5" width="1199" height="429" rx="18" fill="none" stroke="#25222f"/>
+
+  <!-- device zone -->
+  <rect x="24" y="24" width="826" height="382" rx="14" fill="none" stroke="#3b3556" stroke-dasharray="4 5"/>
+  <text x="44" y="50" class="lab" fill="#a99cff">YOUR DEVICE · TAURI 2 (RUST) + NEXT.JS</text>
+  <!-- proxy zone -->
+  <rect x="874" y="24" width="302" height="382" rx="14" fill="none" stroke="#5c4a2a" stroke-dasharray="4 5"/>
+  <text x="894" y="50" class="lab" fill="#f2b866">OPTIONAL PROXY · HONO</text>
+
+  <!-- row 1: capture pipeline -->
+  <g transform="translate(44 72)"><rect width="146" height="104" rx="10" class="card"/>
+    <text x="14" y="30" class="h">Capture</text><text x="14" y="54" class="s">mic + system</text><text x="14" y="70" class="s">audio · cpal,</text><text x="14" y="86" class="s">Core Audio tap</text></g>
+  <g transform="translate(206 72)"><rect width="146" height="104" rx="10" class="card"/>
+    <text x="14" y="30" class="h">VAD + mix</text><text x="14" y="54" class="s">drop silence,</text><text x="14" y="70" class="s">RMS ducking,</text><text x="14" y="86" class="s">clip guard</text></g>
+  <g transform="translate(368 72)"><rect width="146" height="104" rx="10" class="card"/>
+    <text x="14" y="30" class="h">Whisper.cpp</text><text x="14" y="54" class="s">Metal · CoreML</text><text x="14" y="70" class="s">CUDA · Vulkan</text><text x="14" y="86" class="s">HIPBlas · CPU</text></g>
+  <g transform="translate(530 72)"><rect width="146" height="104" rx="10" class="card"/>
+    <text x="14" y="30" class="h">Live UI</text><text x="14" y="54" class="s">virtualized</text><text x="14" y="70" class="s">transcript via</text><text x="14" y="86" class="s">Tauri events</text></g>
+  <g transform="translate(692 72)"><rect width="140" height="104" rx="10" class="card"/>
+    <text x="14" y="30" class="h">SQLite</text><text x="14" y="54" class="s">meetings,</text><text x="14" y="70" class="s">transcripts,</text><text x="14" y="86" class="s">jobs · sqlx</text></g>
+  <line x1="191" y1="124" x2="202" y2="124" stroke="#5a5378" stroke-width="1.5" marker-end="url(#ar)"/>
+  <line x1="353" y1="124" x2="364" y2="124" stroke="#5a5378" stroke-width="1.5" marker-end="url(#ar)"/>
+  <line x1="515" y1="124" x2="526" y2="124" stroke="#5a5378" stroke-width="1.5" marker-end="url(#ar)"/>
+  <line x1="677" y1="124" x2="688" y2="124" stroke="#5a5378" stroke-width="1.5" marker-end="url(#ar)"/>
+
+  <!-- row 2: post-meeting -->
+  <text x="44" y="220" class="lab" fill="#6f6a86">AFTER THE MEETING · NOVA'S ADDITIONS</text>
+  <g transform="translate(44 236)"><rect width="230" height="150" rx="10" class="card" stroke="#3b3556"/>
+    <text x="14" y="30" class="h">meeting-saved</text><text x="14" y="54" class="s">auto-trigger hooks fire</text><text x="14" y="70" class="s">checkpoint + follow-up</text><text x="14" y="86" class="s">generation, no click</text></g>
+  <g transform="translate(296 236)"><rect width="250" height="150" rx="10" class="card" stroke="#2f5c47"/>
+    <text x="14" y="30" class="h">Transcript quality gate</text><text x="14" y="54" class="s">strip [BLANK_AUDIO] etc.</text><text x="14" y="70" class="s">≥ 15 clean chars</text><text x="14" y="86" class="s">≥ 4 distinct words</text><text x="14" y="102" class="s">Whisper hallucination list</text><text x="14" y="128" class="s" style="fill:#7fe0b5">fails → "empty", no request</text></g>
+  <g transform="translate(568 236)"><rect width="264" height="150" rx="10" class="card" stroke="#3b3556"/>
+    <text x="14" y="30" class="h">Job runner</text><text x="14" y="54" class="s">job row in SQLite →</text><text x="14" y="70" class="s">tokio::spawn → events:</text><text x="14" y="86" class="s">generating · ready</text><text x="14" y="102" class="s">empty · error</text><text x="14" y="128" class="s">prompt version + model kept</text></g>
+  <line x1="275" y1="311" x2="292" y2="311" stroke="#5a5378" stroke-width="1.5" marker-end="url(#ar)"/>
+  <line x1="547" y1="311" x2="564" y2="311" stroke="#5a5378" stroke-width="1.5" marker-end="url(#ar)"/>
+  <path d="M762 177 V200 H430 V232" fill="none" stroke="#5a5378" stroke-width="1.2" stroke-dasharray="3 4"/>
+
+  <!-- proxy -->
+  <g transform="translate(894 72)"><rect width="262" height="70" rx="10" class="card"/>
+    <text x="14" y="28" class="h">Bearer auth</text><text x="14" y="50" class="s">timingSafeEqual · runs first</text></g>
+  <g transform="translate(894 156)"><rect width="262" height="70" rx="10" class="card"/>
+    <text x="14" y="28" class="h">Rate limit</text><text x="14" y="50" class="s">30 requests / IP / day</text></g>
+  <g transform="translate(894 240)"><rect width="262" height="146" rx="10" class="card" stroke="#5c4a2a"/>
+    <text x="14" y="28" class="h">OpenAI structured output</text><text x="14" y="52" class="s">json_schema, strict: true</text><text x="14" y="68" class="s">additionalProperties: false</text><text x="14" y="84" class="s">zod-validated · versioned</text><text x="14" y="100" class="s">prompts · stateless</text><text x="14" y="126" class="s" style="fill:#f2b866">/v1/checkpoints</text><text x="14" y="142" class="s" style="fill:#f2b866">/v1/draft-followup</text></g>
+  <line x1="1025" y1="143" x2="1025" y2="152" stroke="#5a5378" stroke-width="1.5" marker-end="url(#ar)"/>
+  <line x1="1025" y1="227" x2="1025" y2="236" stroke="#5a5378" stroke-width="1.5" marker-end="url(#ar)"/>
+  <path d="M833 290 H850 V107 H890" fill="none" stroke="#f2b866" stroke-opacity=".7" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="862" y="200" class="s" transform="rotate(-90 862 200)" text-anchor="middle" style="fill:#f2b866">transcript only</text>
+</svg>
