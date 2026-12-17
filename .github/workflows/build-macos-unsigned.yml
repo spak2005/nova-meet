@@ -1,0 +1,108 @@
+name: "Build macOS (unsigned)"
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_BACKTRACE: 1
+  CARGO_TERM_COLOR: always
+  # Public dev values for local testing against a backend on 127.0.0.1.
+  # Read at compile time via option_env!; not secrets.
+  VRA_AGENT_BACKEND_URL: http://localhost:8787
+  VRA_AGENT_API_SECRET: nova-local-dev-build
+
+jobs:
+  build-macos-unsigned:
+    name: Build macOS (Apple Silicon, unsigned)
+    runs-on: macos-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 8
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Get pnpm store directory
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+      # No pnpm lockfile is committed, so key the cache on package.json.
+      - name: Setup pnpm cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('frontend/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          key: macos-latest-aarch64-apple-darwin-unsigned
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install
+
+      - name: Cache FFmpeg binary
+        uses: actions/cache@v4
+        with:
+          path: frontend/src-tauri/binaries/ffmpeg-*
+          key: ${{ runner.os }}-ffmpeg-${{ hashFiles('frontend/src-tauri/build.rs', 'frontend/src-tauri/build/ffmpeg.rs') }}
+
+      # Updater artifacts need TAURI_SIGNING_PRIVATE_KEY, which this repo
+      # does not have; turn them off for this build only.
+      - name: Build Tauri app
+        working-directory: frontend
+        run: >
+          pnpm tauri build
+          --target aarch64-apple-darwin
+          --bundles app
+          --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Package app bundle
+        id: package
+        shell: bash
+        run: |
+          BUNDLE_DIR=target/aarch64-apple-darwin/release/bundle/macos
+          ls -la "$BUNDLE_DIR"
+          APP_PATH=$(find "$BUNDLE_DIR" -maxdepth 1 -name "*.app" -type d | head -1)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app bundle found in $BUNDLE_DIR" >&2
+            exit 1
+          fi
+          APP_NAME=$(basename "$APP_PATH")
+          echo "App bundle: $APP_PATH"
+          codesign -dv "$APP_PATH" 2>&1 || true
+          file "$APP_PATH"/Contents/MacOS/* || true
+          tar -czf nova-macos-arm64.tar.gz -C "$BUNDLE_DIR" "$APP_NAME"
+          ls -la nova-macos-arm64.tar.gz
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-macos-arm64
+          path: nova-macos-arm64.tar.gz
+          retention-days: 7
