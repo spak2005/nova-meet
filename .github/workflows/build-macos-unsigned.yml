@@ -76,12 +76,16 @@ jobs:
 
       # Updater artifacts need TAURI_SIGNING_PRIVATE_KEY, which this repo
       # does not have; turn them off for this build only.
+      # No lockfiles are committed, so the CLI compares Cargo.toml minimums
+      # (2.6) with the latest npm packages (2.13) and fails; cargo resolves
+      # the same 2.x line, so skip that check.
       - name: Build Tauri app
         working-directory: frontend
         run: >
           pnpm tauri build
           --target aarch64-apple-darwin
           --bundles app
+          --ignore-version-mismatches
           --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
       - name: Package app bundle
