@@ -1,164 +1,164 @@
+<div align="center">
+
 # Nova
 
-**A privacy-first AI meeting assistant.**
+**A local-first meeting recorder that turns a conversation into owners, deadlines and a follow-up email.**<br/>
+Records microphone and system audio, transcribes on device with Whisper.cpp, and, when the meeting ends, extracts action items and drafts the follow-up through a small hardened proxy.
 
-Nova captures, transcribes, and summarizes meetings on your own machine. Audio and transcripts never leave your device. Nova is a self-contained Tauri desktop app for macOS, Windows, and Linux.
+![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white) ![Rust](https://img.shields.io/badge/Rust-1.77+-b7410e?logo=rust&logoColor=white) ![Next.js](https://img.shields.io/badge/Next.js-14-111?logo=nextdotjs&logoColor=white) ![Whisper](https://img.shields.io/badge/Whisper.cpp-on_device-7a5cff) ![Hono](https://img.shields.io/badge/proxy-Hono-e36002?logo=hono&logoColor=white) ![License](https://img.shields.io/badge/license-MIT-yellow)
 
----
+<img src="docs/media/demo.svg" width="100%" alt="Animated illustration: a meeting is recorded and transcribed on device, the transcript passes a quality check, a checkpoint card with owners and due dates slides in, and a follow-up email is drafted"/>
 
-## Why Nova?
+</div>
 
-- **Local-first by default.** Recording, mixing, VAD, and Whisper transcription all run in-process on your device. No cloud dependency for the core flow.
-- **Professional audio capture.** Microphone + system audio captured in parallel and mixed with RMS-based ducking and clipping prevention.
-- **GPU-accelerated transcription.** Whisper.cpp with Metal + CoreML on Apple Silicon, CUDA/Vulkan/HIPBlas on Windows and Linux.
-- **Post-meeting intelligence.** Automatic meeting checkpoints and drafted follow-up emails when you opt in to the optional cloud LLM proxy (see [Optional cloud LLM](#optional-cloud-llm)).
-- **Open source.** MIT-licensed; review, fork, and self-host every piece.
+> [!NOTE]
+> **Nova is built on [Meetily](https://github.com/Zackriya-Solutions/meetily) by [Zackriya Solutions](https://github.com/Zackriya-Solutions)**, an open-source, privacy-first meeting assistant (MIT). The desktop shell, audio pipeline, Whisper integration and storage layer are theirs, and the full upstream history is preserved in this repository. Nova narrows Meetily to one job, getting from a meeting to the next actions, and adds the post-meeting pipeline described below. See [Credits](#credits) for exactly what came from where.
 
-## Features
+## Why
 
-- Live transcription with a virtualized transcript view
-- Microphone + system audio recording with professional mixing
-- Voice Activity Detection filtering before transcription (reduces Whisper load ~70%)
-- GPU acceleration: Metal, CoreML, CUDA, Vulkan, HIPBlas, OpenBLAS, or CPU fallback
-- Meeting checkpoints generated automatically at meeting end (optional, proxy)
-- Drafted follow-up emails with subject, recipients, body, and action items (optional, proxy)
-- Onboarding flow that walks through permissions and model download
-- Transcript recovery on crash / unclean shutdown
-- Legacy and Homebrew database import (migration from older installations)
-- System tray, native notifications, editable titles, settings panel
-- Bluetooth playback warning (see [BLUETOOTH_PLAYBACK_NOTICE.md](BLUETOOTH_PLAYBACK_NOTICE.md))
-- SQLite storage at `~/Library/Application Support/Nova` (macOS) / `%APPDATA%\Nova` (Windows)
+A meeting's value is in what happens after it: who does what, by when, and the email that tells everyone. Transcripts alone don't do that, and sending every word of a private conversation to a cloud service is a poor default.
 
-## System architecture
+Nova keeps the conversation on your machine. Audio capture, voice activity detection, mixing and transcription all run locally. Only when a meeting ends, and only the finished transcript, goes to a stateless proxy that returns structured action items and a draft follow-up. Recordings never leave the device.
 
-```mermaid
-flowchart LR
-  UI["Next.js UI (React 18)"]
-  Core["Rust core (Tauri 2)"]
-  Audio["Audio pipeline (cpal, VAD, mixer)"]
-  Whisper["Whisper.cpp (local)"]
-  DB[("SQLite")]
-  subgraph cloud [Optional cloud]
-    Proxy["vra-agent-backend (Hono)"]
-    OpenAI["OpenAI API"]
-  end
-  UI <-->|"Tauri invoke/events"| Core
-  Core --> Audio
-  Core --> Whisper
-  Core --> DB
-  Core -.->|"opt-in: /v1/checkpoints, /v1/draft-followup"| Proxy
-  Proxy --> OpenAI
-```
+## Architecture
 
-For a deeper tour, see [docs/architecture.md](docs/architecture.md).
+<img src="docs/media/architecture.svg" width="100%" alt="Device: capture, VAD and mix, Whisper.cpp, live UI and SQLite; after the meeting: meeting-saved trigger, transcript quality gate and job runner; optional proxy: bearer auth, rate limit and OpenAI structured output"/>
 
-## Optional cloud LLM
+| Layer | What it does | Where |
+|---|---|---|
+| Capture | Mic and system audio in parallel (cpal, Core Audio tap on macOS) | `frontend/src-tauri/src/audio/` |
+| Pre-processing | Voice activity detection drops silence before Whisper (~70% less work); RMS-based ducking and clipping guard when mixing | `audio/` |
+| Transcription | Whisper.cpp in-process with Metal, CoreML, CUDA, Vulkan, HIPBlas, OpenBLAS or CPU | `whisper_engine/` |
+| Storage | SQLite via sqlx, with migrations; crash recovery for in-flight transcripts | `database/`, `migrations/` |
+| Post-meeting | Quality gate, async job runner, checkpoints and follow-ups | `checkpoints/`, `followup/`, `transcript_quality.rs` |
+| Proxy | Auth, rate limiting, OpenAI structured outputs | `backend/` |
 
-Nova is local-first. Two features — **meeting checkpoints** and **drafted follow-up emails** — call an OpenAI-backed proxy because local summarization quality is not yet on par with frontier models. This is strictly opt-in behavior on the end of a meeting; live recording and transcription never touch the network.
+## Engineering
 
-- Code: [frontend/src-tauri/src/checkpoints/](frontend/src-tauri/src/checkpoints/) and [frontend/src-tauri/src/followup/](frontend/src-tauri/src/followup/)
-- Proxy: [backend/](backend/) — a stateless Hono service that forwards requests to OpenAI. See [backend/README.md](backend/README.md) for the contract.
-- What is sent: `{ meetingId, title, transcript }`. The proxy does not persist anything. Transcripts obviously full of silence or Whisper hallucinations are short-circuited locally and never leave the device.
-- How to avoid it entirely: do not use the checkpoints / follow-up features, or build from source without the backend URL / secret set.
+### A quality gate before any network call
 
-## Installation
+Whisper hallucinates on silence: `[BLANK_AUDIO]`, "thanks for watching", a single repeated "you". Sending that to a model produces confident nonsense and costs money. [`transcript_quality.rs`](frontend/src-tauri/src/transcript_quality.rs) strips non-speech markers, normalises whitespace, checks a blacklist of known hallucinations, and requires at least **15 clean characters** and **4 distinct words**. A transcript that fails never leaves the device; the job resolves as `empty`, not as an error. The same rules are mirrored in TypeScript in [`backend/src/transcriptQuality.ts`](backend/src/transcriptQuality.ts), so a client that skips the check still gets `200 {"empty": true}` instead of a hallucinated task list.
 
-Release assets are published on GitHub. If you are building from source, see [Building from source](#building-from-source).
+### Durable, observable generation jobs
 
-### macOS
+Checkpoints and follow-ups are generated as jobs, not blocking calls. A Tauri command writes a job row to SQLite, `tokio::spawn`s the proxy request, and emits events the UI subscribes to: `*-generating`, `*-ready`, `*-empty`, `*-error`. A three-way `GenerationOutcome` keeps "nothing worth extracting" separate from "something broke". Each result stores the prompt version and model that produced it, so output can be traced back to the exact prompt. Status lives in the database (`meeting_checkpoints`, `meeting_followups`, with cascading foreign keys and a status index), not in memory.
 
-1. Download the latest `.dmg` from the Releases page.
-2. Open the `.dmg`, drag **Nova** into `Applications`, and launch it.
-3. Grant microphone and screen recording permissions when prompted.
+### Zero-click follow-through
 
-### Windows
+`useCheckpointAutoTrigger` and `useFollowupAutoTrigger` listen for `meeting-saved` and start generation on their own. When the meeting stops, the checkpoint card slides in with owners, tasks and due dates without anyone pressing a button.
 
-1. Download the latest `x64-setup.exe` from the Releases page.
-2. Run the installer.
+### Contracts, not parsing
 
-### Linux
+The proxy uses OpenAI **structured outputs** with `strict: true` and `additionalProperties: false` at every level, plus zod validation on the way out. A checkpoint is always `{ owner: string | null, task: string, due: string | null }`; a follow-up always has subject, recipients, body and action items. Prompts are versioned, and the version is kept in step with constants on the Rust side.
 
-Linux builds are produced from source. See [docs/building_in_linux.md](docs/building_in_linux.md).
+### A small, hardened proxy
 
-Quick start:
+[`backend/`](backend/) is a stateless Hono service with a deliberately narrow surface: `/v1/checkpoints`, `/v1/draft-followup` and `/health`.
+- **Bearer auth with a constant-time compare** (`timingSafeEqual`), applied *before* the rate limiter so bad tokens cannot burn legitimate quota.
+- **30 requests per IP per day**, with the threat model written down: the OpenAI spend cap is the real backstop.
+- **Fail-fast config.** The server refuses to boot without `OPENAI_API_KEY` and `VRA_AGENT_API_SECRET`.
+- **Nothing persisted.** Transcripts are processed and dropped.
+
+### Compile-time secrets without breaking `cargo check`
+
+[`build.rs`](frontend/src-tauri/build.rs) reads `frontend/src-tauri/.env` and injects values as `cargo:rustc-env`. The app reads them with `option_env!`, so the crate type-checks and builds without the secret, and only a real proxy request fails loudly if it is missing.
+
+## Getting started
+
+### Prerequisites
+
+- Rust 1.77+, Node 20+ and pnpm
+- Platform build tools: Xcode Command Line Tools (macOS), Visual Studio Build Tools (Windows), or the packages in [docs/building_in_linux.md](docs/building_in_linux.md)
+
+### 1. Run the desktop app
 
 ```bash
-git clone <this-repo-url>
-cd nova/frontend
+git clone https://github.com/spak2005/nova-meet.git
+cd nova-meet/frontend
 pnpm install
-./build-gpu.sh
+./clean_run.sh                 # dev build with logging (Windows: clean_run_windows.bat)
 ```
 
-## Building from source
+On first launch Nova asks for microphone and screen-recording permission and downloads a Whisper model. Recording and transcription work fully offline from here.
 
-Full guide: [docs/BUILDING.md](docs/BUILDING.md). Quick version:
+| GPU build | Command |
+|---|---|
+| macOS (Metal) | `pnpm run tauri:dev:metal` |
+| NVIDIA | `pnpm run tauri:dev:cuda` |
+| AMD / Intel | `pnpm run tauri:dev:vulkan` |
+| CPU only | `pnpm run tauri:dev:cpu` |
+| Production, auto-detected | `./build-gpu.sh` |
+
+Models: `tiny` through `large-v3-turbo`, including English-only variants; see [docs/GPU_ACCELERATION.md](docs/GPU_ACCELERATION.md).
+
+### 2. Enable checkpoints and follow-ups (optional)
+
+Run the proxy:
 
 ```bash
-cd frontend
-pnpm install
-
-# macOS / Linux
-./clean_run.sh            # dev with info logging
-./build-gpu.sh            # production build with auto-detected GPU features
-
-# Windows
-clean_run_windows.bat
-clean_build_windows.bat
+cd backend
+cp .env.example .env           # set OPENAI_API_KEY and VRA_AGENT_API_SECRET (openssl rand -hex 32)
+npm install
+npm run dev                    # http://localhost:8787
 ```
 
-GPU-specific dev builds:
+Point the desktop build at it with `frontend/src-tauri/.env`:
 
-```bash
-pnpm run tauri:dev:metal    # macOS Metal
-pnpm run tauri:dev:cuda     # NVIDIA CUDA
-pnpm run tauri:dev:vulkan   # AMD / Intel Vulkan
-pnpm run tauri:dev:cpu      # CPU-only
+```env
+VRA_AGENT_API_SECRET=<same value as the backend>
+VRA_AGENT_BACKEND_URL=http://localhost:8787
 ```
 
-See [docs/GPU_ACCELERATION.md](docs/GPU_ACCELERATION.md) for the full GPU matrix.
+These are compiled in, so restart `./clean_run.sh` after changing them. For production, deploy `backend/` anywhere that runs Node 20 (it ships with Railway/Nixpacks config and a `/health` check) and set `VRA_AGENT_BACKEND_URL` to that URL.
 
-## Repository layout
+<details>
+<summary><b>Repository layout</b></summary>
+
+<br/>
 
 ```
-.
-├── frontend/                  Tauri desktop app (Next.js UI + Rust core)
-│   ├── src/                   React UI
-│   └── src-tauri/src/         Rust subsystems
-│       ├── audio/             Capture, VAD, mixing, recording pipeline
-│       ├── whisper_engine/    Local Whisper.cpp integration
-│       ├── database/          SQLite repositories and migrations
-│       ├── checkpoints/       Post-meeting checkpoint generation (optional proxy)
-│       ├── followup/          Follow-up email drafting (optional proxy)
-│       ├── notifications/     Native OS notifications
-│       ├── tray.rs            System tray
-│       └── api/               Tauri command surface
-├── backend/                   vra-agent-backend (Hono OpenAI proxy, Railway-deployed)
-├── docs/                      Architecture, build, GPU docs
-├── scripts/                   Update manifest + helpers
-└── README.md                  You are here
+frontend/
+├── src/                       Next.js UI: transcript view, Checkpoint and Followup cards, auto-trigger hooks
+└── src-tauri/src/
+    ├── audio/                 capture, VAD, mixing, recording pipeline
+    ├── whisper_engine/        Whisper.cpp integration
+    ├── database/              SQLite repositories (incl. checkpoints.rs, followup.rs)
+    ├── checkpoints/           job runner, proxy client, types
+    ├── followup/              job runner, proxy client, types
+    ├── transcript_quality.rs  pre-network quality gate (unit-tested)
+    └── api/                   Tauri command surface
+backend/
+└── src/
+    ├── server.ts              Hono app, fail-fast config
+    ├── middleware/            auth (constant-time), rate limit, logging
+    ├── routes/                /v1/checkpoints, /v1/draft-followup
+    ├── llm/                   structured-output schemas and versioned prompts
+    └── transcriptQuality.ts   server-side mirror of the gate
+docs/                          architecture, building, GPU matrix
 ```
 
-## Supported Whisper models
-
-`tiny`, `tiny.en`, `base`, `base.en`, `small`, `small.en`, `medium`, `medium.en`, `large-v1`, `large-v2`, `large-v3`, `large-v3-turbo`.
-
-Models are downloaded on first use and stored at `~/Library/Application Support/Nova/models/` (macOS) or `%APPDATA%\Nova\models\` (Windows).
+</details>
 
 ## Privacy
 
-See [PRIVACY_POLICY.md](PRIVACY_POLICY.md). Short version: audio, recordings, and transcripts stay on device. Only the optional checkpoints / follow-up features talk to the proxy, and only with your explicit action.
+Audio, recordings and transcripts are stored only on your machine (`~/Library/Application Support/Nova` on macOS, `%APPDATA%\Nova` on Windows). The only network traffic is the finished transcript, sent to the proxy you configure when checkpoints or follow-ups are generated. Without a configured proxy, Nova never calls out. Details: [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 
-## Contributing
+## Credits
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Nova is a fork of **[Meetily](https://github.com/Zackriya-Solutions/meetily)** by **[Zackriya Solutions](https://github.com/Zackriya-Solutions)** (forked at upstream commit `91b0c09`, March 2026). Thank you to Sujith S, Mohammed Safvan and every Meetily contributor whose work this stands on.
+
+| From Meetily | Added or changed in Nova |
+|---|---|
+| Tauri + Next.js desktop app | Post-meeting pipeline: checkpoints and follow-up drafting, end to end |
+| Audio capture, VAD, mixing | Transcript quality gate (Rust and TypeScript) |
+| Whisper.cpp engine and GPU matrix | Async job runner with persisted status and Tauri events |
+| SQLite meetings and transcripts schema | Checkpoint and follow-up schema and repositories |
+| Onboarding, tray, notifications, transcript recovery | Auto-trigger hooks and the Checkpoint and Followup UI |
+| Build scripts and CI | The `backend/` proxy: auth, rate limiting, structured outputs |
+| | A slimmer core: the multi-provider summary engine, Parakeet, the llama sidecar, the editor and the updater were removed |
+
+Also built with [Whisper.cpp](https://github.com/ggerganov/whisper.cpp), [Screenpipe](https://github.com/mediar-ai/screenpipe) and [transcribe-rs](https://crates.io/crates/transcribe-rs).
 
 ## License
 
-MIT. See [LICENSE.md](LICENSE.md).
-
-## Acknowledgments
-
-- Original project: [Meetily by Zackriya Solutions](https://github.com/Zackriya-Solutions/meetily)
-- [Whisper.cpp](https://github.com/ggerganov/whisper.cpp)
-- [Screenpipe](https://github.com/mediar-ai/screenpipe)
-- [transcribe-rs](https://crates.io/crates/transcribe-rs)
+MIT. [LICENSE.md](LICENSE.md) keeps the original copyright notice, © 2024 Zackriya Solutions, as the license requires. Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
